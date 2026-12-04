@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=46126427-35f9-4b82-9bbc-42c947b3f335
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>World map · Tomorrow's Population</title>
+<meta name="description" content="A map where each country is sized by its population. The UN projection by default; set your own fertility, life expectancy and migration for any country.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <nav class="nav"><a data-t='navPyr' href='/'></a><a aria-current='page' data-t='navMap' href='/map'></a></nav>
+    <h1 data-t="h1"></h1>
+    <p data-t="lead"></p>
+  </header>
+
+  <div class="map-layout">
+    <section class="card">
+      <div class="map-head">
+        <div>
+          <div class="pyr-year" id="yearBig">2024</div>
+          <div class="pyr-sub" id="worldSub"></div>
+        </div>
+        <div class="opts"><label for="metric" data-t="colorBy"></label><select id="metric"></select></div>
+      </div>
+      <div class="map-legend" id="legend"></div>
+      <div class="chart-wrap" id="mapWrap"><canvas id="map" role="img"></canvas><div class="tip" id="mapTip"></div></div>
+      <p class="pyr-note" id="mapNote"></p>
+      <div class="timeline">
+        <button class="play" id="play" type="button"></button>
+        <div class="tl-range">
+          <input type="range" id="year" min="0" step="1">
+          <div class="tl-labels" id="tlLabels"></div>
+        </div>
+      </div>
+    </section>
+    <aside class="card side" id="side"></aside>
+  </div>
+
+  <div class="map-bottom">
+    <section class="card">
+      <h2 class="ch-title" data-t="worldChart"></h2>
+      <p class="ch-sub" id="worldChartSub"></p>
+      <div class="legend" id="worldLegend"></div>
+      <div class="chart-wrap"><canvas id="cvWorld" role="img"></canvas><div class="tip" id="tipWorld"></div></div>
+    </section>
+    <section class="card">
+      <h2 class="ch-title" id="topTitle"></h2>
+      <p class="ch-sub" id="topSub"></p>
+      <div class="tbl-scroll"><table class="top-table" id="topTable"></table></div>
+    </section>
+  </div>
+
+  <section class="card notes notes-wrap">
+    <details class="more">
+      <summary data-t="howTitle"></summary>
+      <div data-t="howBody"></div>
+    </details>
+  </section>
+  <footer data-t="footer"></footer>
+</div>
+
+<script src="data.js"></script>
+<script src="groups.js"></script>
+<script src="un.js"></script>
+<script src="geo.js"></script>
+<script src="model.js"></script>
+<script>
+(function(){
+'use strict';
+const LANG = document.documentElement.lang === 'en' ? 'en' : 'ru';
+const T = {
+  ru: {
+    navAria: 'Разделы', navPyr: 'Пирамида', navMap: 'Карта мира',
+    h1: 'Население завтра',
+    lead: 'Карта, на которой площадь каждой страны пропорциональна её населению. По умолчанию у всех стран прогноз ООН. Нажмите на страну, чтобы задать ей свой сценарий.',
+    colorBy: 'Цвет', mapAria: 'Карта: страны в виде кругов, площадь круга пропорциональна населению',
+    mapNote: 'Каждый круг — страна, его площадь пропорциональна населению. Круги стоят примерно там, где страна на карте, и раздвинуты, чтобы не перекрываться.',
+    metrics: {change: 'Изменение населения с 2024', region: 'Регион мира', tfr: 'Рождаемость (СКР)', median: 'Медианный возраст', old: 'Доля 65+'},
+    replacement: 'около замещения',
+    world: 'Мир', worldNow: (y) => `Мир в ${y}`,
+    play: 'Запустить анимацию', pause: 'Пауза', yearAria: 'Год',
+    tipPop: 'население', tipChange: (y) => `к ${y}`, tipTfr: 'рождаемость', tipMedian: 'медианный возраст', tipOld: 'доля 65+',
+    scUN: 'Прогноз ООН', scCustom: 'Свой сценарий',
+    back: '← Весь мир', pick: 'Выбрать страну', pickHint: 'Нажмите на страну на карте или выберите её из списка.',
+    allTitle: 'Для всех стран сразу', changedTitle: (n) => `Изменённые страны: ${n}`, resetAll: 'Вернуть всем прогноз ООН',
+    noneChanged: 'Пока у всех стран прогноз ООН.',
+    presets: {un: 'Прогноз ООН', rep: 'Замещение 2,1', kor: 'Как в Корее 0,75', boom: 'Беби-бум 3,0', nomig: 'Без миграции'},
+    quick: 'Быстрые сценарии',
+    tfr: 'Рождаемость', tfrUnit: 'детей на женщину', e0m: 'Жизнь мужчин', e0f: 'Жизнь женщин', mig: 'Чистая миграция',
+    years: 'Переход к новым значениям', yearsNote: 'изменённые показатели плавно меняются за это время, остальные идут по прогнозу ООН',
+    unNote: (a, b) => `прогноз ООН: ${a} сейчас → ${b} к 2100`,
+    ownNote: (a, b, n) => n === 0 ? `свой: сразу ${b}` : `свой: ${a} → ${b} за ${n} ${plural(n, 'год', 'года', 'лет')}`,
+    toUN: 'вернуть ООН', yrs: ' лет', perYear: ' в год', noMig: 'нет',
+    pyrLink: 'Пирамида этой страны →',
+    statNow: 'Сейчас', statYear: (y) => `В ${y}`, statUN: (y) => `ООН, ${y}`,
+    worldChart: 'Население мира', countryChart: 'Население',
+    lgUN: 'прогноз ООН', lgYou: 'ваш сценарий',
+    topTitle: (y) => `Крупнейшие страны в ${y}`, topSub: 'По вашему сценарию. Нажмите на строку, чтобы открыть страну.',
+    thCountry: 'Страна', thPop: 'Население', thChange: 'С 2024',
+    howTitle: 'Как это считается',
+    howBody: '<p><b>Прогноз ООН</b> — средний вариант World Population Prospects 2024: для каждой страны по годам до 2100 заданы рождаемость, продолжительность жизни мужчин и женщин, чистая миграция, средний возраст матери и соотношение полов при рождении.</p>' +
+      '<p>Население считается той же моделью передвижки возрастов, что и на странице «Пирамида». Чтобы сценарий ООН совпадал с официальным прогнозом, результат для каждой страны и года умножается на поправку: прогноз ООН, делённый на результат модели с теми же показателями. Та же поправка применяется к вашему сценарию. Для большинства стран она в пределах 10% к 2100 году. Для стран Персидского залива она большая: ООН учитывает, что трудовые мигранты уезжают домой, а модель этого не умеет.</p>' +
+      '<p>Изменённый показатель плавно меняется от сегодняшнего значения до заданного за выбранное число лет и дальше остаётся постоянным. Остальные показатели страны идут по прогнозу ООН. Нормандских островов нет в прогнозе ООН одной территорией, поэтому у них показатели 2024 года.</p>' +
+      '<p>Круги стоят у столицы страны (у больших стран — у географического центра) и раздвинуты, чтобы не перекрываться. Масштаб одинаковый для всех лет, поэтому рост и сокращение населения видны по размеру. Регионы мира — группировка Всемирного банка, только Афганистан и Пакистан отнесены к Южной Азии.</p>',
+    footer: 'Данные: United Nations, World Population Prospects 2024 · World Bank WDI.',
+    regions: {NAC: 'Северная Америка', LCN: 'Латинская Америка и Карибы', ECS: 'Европа и Центральная Азия', MEA: 'Ближний Восток и Северная Африка',
+      SSF: 'Африка южнее Сахары', SAS: 'Южная Азия', EAS: 'Восточная Азия и Океания'},
+    regionsShort: {NAC: 'Северная Америка', LCN: 'Латинская Америка', ECS: 'Европа и Центр. Азия', MEA: 'Ближний Восток\nи Сев. Африка',
+      SSF: 'Африка южнее Сахары', SAS: 'Южная Азия', EAS: 'Восточная Азия и Океания'},
+    tipRegion: 'регион',
+    mapNoteCont: 'Каждый круг — континент, его площадь пропорциональна населению. Население континента — сумма его стран.',
+    viewLbl: 'Показывать на карте', viewCountries: 'Страны', viewContinents: 'Континенты',
+    contAll: 'Для всех стран континента', contPick: 'Открыть страну континента', contChanged: (n, m) => `Изменено стран: ${n} из ${m}`,
+    contNote: 'Население континента — сумма его стран, у каждой страны свой сценарий.',
+    tipCountries: (n) => `${n} ${plural(n, 'страна', 'страны', 'стран')}`,
+    pyrLinkCont: 'Пирамида континента →', topTitleCont: (y) => `Континенты в ${y}`,
+    topSubCont: 'По вашему сценарию. Нажмите на строку, чтобы открыть континент.', thCont: 'Континент',
+    names: {WLD: 'Весь мир', CHI: 'Нормандские острова', XKX: 'Косово'},
+  },
+  en: {
+    navAria: 'Sections', navPyr: 'Pyramid', navMap: 'World map',
+    h1: "Tomorrow's Population",
+    lead: 'A map where each country’s area is proportional to its population. Every country starts with the UN projection. Click a country to give it your own scenario.',
+    colorBy: 'Color', mapAria: 'Map: countries as circles, circle area proportional to population',
+    mapNote: 'Each circle is a country, its area proportional to population. Circles sit roughly where the country is on a map and are pushed apart so they don’t overlap.',
+    metrics: {change: 'Population change since 2024', region: 'World region', tfr: 'Fertility (TFR)', median: 'Median age', old: 'Share aged 65+'},
+    replacement: 'near replacement',
+    world: 'World', worldNow: (y) => `World in ${y}`,
+    play: 'Play animation', pause: 'Pause', yearAria: 'Year',
+    tipPop: 'population', tipChange: (y) => `vs ${y}`, tipTfr: 'fertility', tipMedian: 'median age', tipOld: 'share 65+',
+    scUN: 'UN projection', scCustom: 'Your scenario',
+    back: '← Whole world', pick: 'Choose a country', pickHint: 'Click a country on the map or choose it from the list.',
+    allTitle: 'For all countries at once', changedTitle: (n) => `Changed countries: ${n}`, resetAll: 'Reset all to the UN projection',
+    noneChanged: 'All countries follow the UN projection.',
+    presets: {un: 'UN projection', rep: 'Replacement 2.1', kor: 'Korea-level 0.75', boom: 'Baby boom 3.0', nomig: 'No migration'},
+    quick: 'Quick scenarios',
+    tfr: 'Fertility', tfrUnit: 'children per woman', e0m: 'Male life expectancy', e0f: 'Female life expectancy', mig: 'Net migration',
+    years: 'Transition to new values', yearsNote: 'changed rates move gradually over this time; the others follow the UN projection',
+    unNote: (a, b) => `UN projection: ${a} now → ${b} by 2100`,
+    ownNote: (a, b, n) => n === 0 ? `yours: ${b} immediately` : `yours: ${a} → ${b} over ${n} ${plural(n, 'year', 'years', 'years')}`,
+    toUN: 'back to UN', yrs: ' years', perYear: ' a year', noMig: 'none',
+    pyrLink: 'Pyramid for this country →',
+    statNow: 'Now', statYear: (y) => `In ${y}`, statUN: (y) => `UN, ${y}`,
+    worldChart: 'World population', countryChart: 'Population',
+    lgUN: 'UN projection', lgYou: 'your scenario',
+    topTitle: (y) => `Largest countries in ${y}`, topSub: 'Under your scenario. Click a row to open the country.',
+    thCountry: 'Country', thPop: 'Population', thChange: 'Since 2024',
+    howTitle: 'How it works',
+    howBody: '<p><b>The UN projection</b> is the medium variant of World Population Prospects 2024: for every country it sets fertility, male and female life expectancy, net migration, mean age at childbearing and the sex ratio at birth for each year up to 2100.</p>' +
+      '<p>Population is computed with the same cohort-component model as on the Pyramid page. So that the UN scenario matches the official projection, the model result for each country and year is multiplied by a correction: the UN projection divided by the model result with the same rates. Your scenario gets the same correction. For most countries it stays within 10% by 2100. For the Gulf states it is large: the UN assumes that labour migrants go back home, which the model cannot do.</p>' +
+      '<p>A changed rate moves gradually from today’s value to the one you set over the chosen number of years, then stays constant. The country’s other rates follow the UN projection. The Channel Islands are not one area in the UN projection, so they keep their 2024 rates.</p>' +
+      '<p>Circles sit at the country’s capital (for large countries, near the geographic centre) and are pushed apart so they don’t overlap. The scale is the same for every year, so growth and decline show in the circle size. World regions follow the World Bank grouping, except that Afghanistan and Pakistan are counted in South Asia.</p>',
+    footer: 'Data: United Nations, World Population Prospects 2024 · World Bank WDI.',
+    regions: {NAC: 'North America', LCN: 'Latin America & Caribbean', ECS: 'Europe & Central Asia', MEA: 'Middle East & North Africa',
+      SSF: 'Sub-Saharan Africa', SAS: 'South Asia', EAS: 'East Asia & Pacific'},
+    regionsShort: {NAC: 'North America', LCN: 'Latin America', ECS: 'Europe & Central Asia', MEA: 'Middle East &\nN. Africa',
+      SSF: 'Sub-Saharan Africa', SAS: 'South Asia', EAS: 'East Asia & Pacific'},
+    tipRegion: 'region',
+    mapNoteCont: 'Each circle is a continent, its area proportional to population. A continent’s population is the sum of its countries.',
+    viewLbl: 'Show on the map', viewCountries: 'Countries', viewContinents: 'Continents',
+    contAll: 'For every country on this continent', contPick: 'Open a country on this continent', contChanged: (n, m) => `Changed countries: ${n} of ${m}`,
+    contNote: 'A continent’s population is the sum of its countries; each country keeps its own scenario.',
+    tipCountries: (n) => `${n} ${plural(n, 'country', 'countries', 'countries')}`,
+    pyrLinkCont: 'Pyramid for this continent →', topTitleCont: (y) => `Continents in ${y}`,
+    topSubCont: 'Under your scenario. Click a row to open the continent.', thCont: 'Continent',
+    names: {WLD: 'World', CHI: 'Channel Islands', XKX: 'Kosovo'},
+  },
+}[LANG];
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+function plural(n, one, few, many){
+  if (LANG === 'en') return n === 1 ? one : many;
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
+// ---------- formatting ----------
+const LOC = LANG === 'en' ? 'en-US' : 'ru-RU';
+const nf = (d, min) => new Intl.NumberFormat(LOC, {minimumFractionDigits: min == null ? d : min, maximumFractionDigits: d});
+const f0 = nf(0), f1 = nf(1), f2 = nf(2), fx2 = nf(2, 0);
+const UNIT = LANG === 'en' ? {bn: ' bn', m: ' M', k: 'k', pct: '%'} : {bn: ' млрд', m: ' млн', k: ' тыс.', pct: ' %'};
+function fmtPop(n){
+  const a = Math.abs(n), s = n < 0 ? '−' : '';
+  if (a >= 1e9) return s + f2.format(a / 1e9) + UNIT.bn;
+  if (a >= 1e6) return s + (a >= 1e8 ? f0 : f1).format(a / 1e6) + UNIT.m;
+  if (a >= 1e4) return s + f0.format(a / 1e3) + UNIT.k;
+  if (a >= 1e3) return s + f1.format(a / 1e3) + UNIT.k;
+  return s + f0.format(a);
+}
+// axis labels: as few decimals as the tick step needs
+function fmtAxis(v, step){
+  if (v === 0) return '0';
+  const [div, u] = v >= 1e9 ? [1e9, UNIT.bn] : v >= 1e6 ? [1e6, UNIT.m] : v >= 1e3 ? [1e3, UNIT.k] : [1, ''];
+  const d = Math.max(0, Math.min(2, Math.ceil(-Math.log10(step / div) + 1e-9)));
+  return nf(d, 0).format(v / div) + u;
+}
+const fmtPct = (x, d = 1) => nf(d).format(x * 100) + UNIT.pct;
+const sign = (v) => v > 0 ? '+' : v < 0 ? '−' : '±';
+const fmtChange = (x) => sign(x) + nf(Math.abs(x) < 0.095 ? 1 : 0).format(Math.abs(x) * 100) + UNIT.pct;
+function niceStep(raw){ if (!(raw > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+
+// ---------- data ----------
+const D = window.POP_DATA, PM = window.PopModel, UN = window.UN_PATHS, GEO = window.GEO, GEO_REGION = window.GEO_REGION || {};
+const Y0 = D.year, Y1 = UN.y1, H = Y1 - Y0;
+let dn = null; try { dn = new Intl.DisplayNames([LANG], {type: 'region'}); } catch (e) {}
+function cname(c){
+  if (T.names[c.iso3]) return T.names[c.iso3];
+  if (dn && /^[A-Z]{2}$/.test(c.iso2)) { try { const n = dn.of(c.iso2); if (n && n !== c.iso2) return n; } catch (e) {} }
+  return c.name;
+}
+const CS = D.countries.filter(c => c.iso3 !== 'WLD' && !c.kind && GEO[c.iso3]);
+const N = CS.length;
+const IDX = Object.fromEntries(CS.map((c, i) => [c.iso3, i]));
+CS.forEach(c => { c.nm = cname(c); });
+const KEYS = ['tfr', 'e0m', 'e0f', 'mig'];
+const at = (a, t) => a[Math.min(t, a.length - 1)];
+const lerp = (a, b, t) => a + (b - a) * t;
+
+function unPath(c){
+  return UN.c[c.iso3] || {tfr: [c.tfr], e0m: [c.e0m], e0f: [c.e0f], mig: [c.mig || 0], mab: [30], srb: [105], popk: null};
+}
+const AG = PM.AGES;
+function summarize(r){
+  const n = H + 1, tot = new Float64Array(n), med = new Float64Array(n), old = new Float64Array(n);
+  const P = new Float32Array(n * AG), wf = new Float64Array(n);
+  for (let t = 0; t < n; t++) {
+    const st = PM.stats(r.m[t], r.f[t]); tot[t] = st.total; med[t] = st.median; old[t] = st.old;
+    const M = r.m[t], F = r.f[t], o = t * AG;
+    for (let x = 0; x < AG; x++) P[o + x] = M[x] + F[x];
+    let w = 0; for (let x = 15; x <= 49; x++) w += F[x]; wf[t] = w;
+  }
+  return {tot, med, old, P, wf, tfr: r.tfr, mig: r.mig, e0m: r.e0m, e0f: r.e0f};
+}
+// UN runs, and a per-year correction so that the UN scenario reproduces the UN's own totals
+const BASE = CS.map(c => {
+  const u = unPath(c), s = summarize(PM.simulatePath(c, u, H)), fac = new Float64Array(H + 1);
+  for (let t = 0; t <= H; t++) fac[t] = u.popk ? (u.popk[t] * 1000) / s.tot[t] : 1;
+  return {s, fac};
+});
+const CUR = BASE.map(b => b.s);
+const OV = {};   // iso3 -> {tfr?, e0m?, e0f?, mig?, years}
+const hasOv = (iso) => !!OV[iso] && KEYS.some(k => OV[iso][k] != null);
+function pathFor(c){
+  const u = unPath(c), ov = OV[c.iso3];
+  if (!hasOv(c.iso3)) return u;
+  const p = Object.assign({}, u);
+  for (const k of KEYS) {
+    if (ov[k] == null) continue;
+    const a = new Array(H + 1), v0 = at(u[k], 0);
+    for (let t = 0; t <= H; t++) a[t] = lerp(v0, ov[k], ov.years <= 0 ? 1 : Math.min(1, (t + 1) / ov.years));
+    p[k] = a;
+  }
+  return p;
+}
+function recompute(i){
+  const c = CS[i];
+  CUR[i] = hasOv(c.iso3) ? summarize(PM.simulatePath(c, pathFor(c), H)) : BASE[i].s;
+}
+const pop = (i, t) => CUR[i].tot[t] * BASE[i].fac[t];
+const popUN = (i, t) => BASE[i].s.tot[t] * BASE[i].fac[t];
+function worldSeries(fn){ const a = new Float64Array(H + 1); for (let t = 0; t <= H; t++) { let s = 0; for (let i = 0; i < N; i++) s += fn(i, t); a[t] = s; } return a; }
+const WORLD_UN = worldSeries(popUN);
+let WORLD = WORLD_UN;
+const anyOv = () => Object.keys(OV).some(hasOv);
+
+// ---------- continents: sums of their countries ----------
+const CONT = D.countries.filter(c => c.kind === 'continent')
+  .map(g => ({id: g.iso3, nm: g.ru, members: g.members.map(k => IDX[k]).filter(i => i != null)}));
+const CIDX = Object.fromEntries(CONT.map((g, k) => [g.id, k]));
+const CONT_GEO = {'C-AF': [18, 4], 'C-AS': [95, 34], 'C-EU': [16, 54], 'C-NA': [-98, 40], 'C-SA': [-60, -16], 'C-OC': [140, -26]};
+const isCont = (key) => !!key && CIDX[key] != null;
+// world regions (World Bank grouping, South Asia with Afghanistan and Pakistan); continents borrow the nearest region's colour
+const REGIONS = ['NAC', 'LCN', 'ECS', 'MEA', 'SSF', 'SAS', 'EAS'];
+const CONT_REGION = {'C-NA': 'NAC', 'C-SA': 'LCN', 'C-EU': 'ECS', 'C-AF': 'SSF', 'C-AS': 'EAS', 'C-OC': 'SAS'};
+const REG = CS.map(c => GEO_REGION[c.iso3] || 'EAS');
+// where each region's name goes on the map, relative to its circles
+const REG_PLACE = {NAC: 'top', LCN: 'bottom', ECS: 'top', MEA: 'left', SSF: 'bottom', SAS: 'bottom', EAS: 'top'};
+function contPop(k, t, fn){ fn = fn || pop; let s = 0; for (const i of CONT[k].members) s += fn(i, t); return s; }
+function contStat(k, t){
+  const P = new Float64Array(AG); let w = 0, tw = 0;
+  for (const i of CONT[k].members) {
+    const cur = CUR[i], f = BASE[i].fac[t], o = t * AG;
+    for (let x = 0; x < AG; x++) P[x] += cur.P[o + x] * f;
+    const wi = cur.wf[t] * f; w += wi; tw += cur.tfr[t] * wi;
+  }
+  let tot = 0, old = 0; for (let x = 0; x < AG; x++) { tot += P[x]; if (x >= 65) old += P[x]; }
+  let cum = 0, med = 0;
+  for (let x = 0; x < AG; x++) { if (cum + P[x] >= tot / 2) { med = x + (tot / 2 - cum) / P[x]; break; } cum += P[x]; }
+  return {tfr: tw / w, med, old: old / tot};
+}
+
+// ---------- colour metrics ----------
+const C = {};
+function readColors(){
+  const cs = getComputedStyle(document.documentElement);
+  ['surface', 'ink', 'ink-2', 'muted', 'grid', 'axis', 'accent', 'border'].forEach(k => C[k] = cs.getPropertyValue('--' + k).trim());
+  for (let i = 0; i < 7; i++) C['d' + i] = cs.getPropertyValue('--d' + i).trim();
+  for (let i = 0; i < 5; i++) C['s' + i] = cs.getPropertyValue('--s' + i).trim();
+  for (const r of REGIONS) C['rg' + r] = cs.getPropertyValue('--rg-' + r.toLowerCase()).trim();
+}
+const pctNum = (v) => nf(0).format(v * 100);
+const pctLbl = (v) => pctNum(v) + UNIT.pct;
+const METRICS = {
+  change: {div: true, cuts: [-0.4, -0.2, -0.05, 0.05, 0.25, 0.7], val: (i, t) => V.pop(i, t) / V.pop(i, 0) - 1,
+    lbl: (v) => sign(v) + pctNum(Math.abs(v)), unit: UNIT.pct, mid: '±5' + UNIT.pct},
+  region: {cat: true, val: (i) => V.region(i)},
+  tfr: {div: true, cuts: [1.2, 1.6, 1.95, 2.25, 3, 4], val: (i, t) => V.stat(i, t).tfr, lbl: (v) => fx2.format(v), midNote: true},
+  median: {div: false, cuts: [20, 30, 40, 50], val: (i, t) => V.stat(i, t).med, lbl: (v) => f0.format(v)},
+  old: {div: false, cuts: [0.05, 0.1, 0.2, 0.3], val: (i, t) => V.stat(i, t).old, lbl: pctNum, unit: UNIT.pct},
+};
+function binOf(m, v){ let b = 0; while (b < m.cuts.length && v >= m.cuts[b]) b++; return b; }
+const colorOf = (m, v) => m.cat ? C['rg' + v] : C[(m.div ? 'd' : 's') + binOf(m, v)];
+function legendLabels(m){
+  const c = m.cuts, u = m.unit || '', out = [];
+  for (let b = 0; b <= c.length; b++) {
+    if (b === 0) out.push('< ' + m.lbl(c[0]) + u);
+    else if (b === c.length) out.push('> ' + m.lbl(c[c.length - 1]) + u);
+    else if (m.div && b === 3 && m.mid) out.push(m.mid);
+    else out.push(m.lbl(c[b - 1]) + '…' + m.lbl(c[b]) + u);
+  }
+  if (m.midNote) out[3] += ' · ' + T.replacement;
+  return out;
+}
+function luminance(hex){
+  const n = parseInt(hex.replace('#', ''), 16), ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+// ---------- state ----------
+const S = {t: H, metric: 'change', view: 'countries', sel: null, hover: null, playing: false};
+
+// ---------- circle layout (Dorling-style) ----------
+const MW = 1000, MH = 520;
+const proj = ([lon, lat]) => { if (lon < -168) lon += 360; return [(lon + 168) / 360 * MW, (80 - lat) / 136 * MH]; };
+const KR = Math.sqrt(0.26 * MW * MH / (Math.PI * WORLD_UN[0]));   // same scale for every year and both views
+const PAD = 1.4;
+function relax(n, AX, AY, x, y, r, iters){
+  for (let it = 0; it < iters; it++) {
+    const pull = it < iters - 3 ? 0.035 : 0;
+    for (let i = 0; i < n; i++) { x[i] += (AX[i] - x[i]) * pull; y[i] += (AY[i] - y[i]) * pull; }
+    for (let i = 0; i < n; i++) {
+      const xi = x[i], yi = y[i], ri = r[i];
+      for (let j = i + 1; j < n; j++) {
+        const dx = x[j] - xi, dy = y[j] - yi, m = ri + r[j] + PAD;
+        if (dx > m || dx < -m || dy > m || dy < -m) continue;
+        const d2 = dx * dx + dy * dy; if (d2 >= m * m) continue;
+        const d = Math.sqrt(d2), ux = d > 1e-6 ? dx / d : 1, uy = d > 1e-6 ? dy / d : 0, o = m - d;
+        const ai = ri * ri + 0.5, aj = r[j] * r[j] + 0.5, wi = aj / (ai + aj), wj = ai / (ai + aj);
+        x[i] -= ux * o * wi; y[i] -= uy * o * wi; x[j] += ux * o * wj; y[j] += uy * o * wj;
+      }
+    }
+  }
+}
+function bbox(n, lays){
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const L of lays) for (let i = 0; i < n; i++) {
+    x0 = Math.min(x0, L.x[i] - L.r[i]); x1 = Math.max(x1, L.x[i] + L.r[i]);
+    y0 = Math.min(y0, L.y[i] - L.r[i]); y1 = Math.max(y1, L.y[i] + L.r[i]);
+  }
+  return {x0, y0, x1, y1};
+}
+function makeView(o){
+  const AX = new Float64Array(o.n), AY = new Float64Array(o.n);
+  for (let i = 0; i < o.n; i++) [AX[i], AY[i]] = proj(o.geo(i));
+  return Object.assign(o, {AX, AY, L0: null, LAY: [], box: null, dirty: true});
+}
+const VIEWS = {
+  countries: makeView({
+    n: N, key: (i) => CS[i].iso3, name: (i) => CS[i].nm, short: (i) => CS[i].iso3, geo: (i) => GEO[CS[i].iso3],
+    pop, popUN, stat: (i, t) => ({tfr: CUR[i].tfr[t], med: CUR[i].med[t], old: CUR[i].old[t]}),
+    custom: (i) => hasOv(CS[i].iso3), index: (key) => IDX[key], region: (i) => REG[i],
+  }),
+  continents: makeView({
+    n: CONT.length, key: (k) => CONT[k].id, name: (k) => CONT[k].nm, short: (k) => CONT[k].nm, geo: (k) => CONT_GEO[CONT[k].id],
+    pop: (k, t) => contPop(k, t), popUN: (k, t) => contPop(k, t, popUN), stat: contStat,
+    custom: (k) => CONT[k].members.some(i => hasOv(CS[i].iso3)), index: (key) => CIDX[key], region: (k) => CONT_REGION[CONT[k].id],
+  }),
+};
+let V = VIEWS.countries, UNBOX = null, VIEWBOX = null;
+function layoutView(v){
+  const n = v.n, radii = (t) => { const r = new Float64Array(n); for (let i = 0; i < n; i++) r[i] = KR * Math.sqrt(v.pop(i, t)); return r; };
+  if (!v.L0) { const x = Float64Array.from(v.AX), y = Float64Array.from(v.AY), r = radii(0); relax(n, v.AX, v.AY, x, y, r, 260); v.L0 = {x, y, r}; }
+  v.LAY = [v.L0];
+  const x = v.L0.x.slice(), y = v.L0.y.slice();
+  for (let t = 1; t <= H; t++) { const r = radii(t); relax(n, v.AX, v.AY, x, y, r, 16); v.LAY.push({x: x.slice(), y: y.slice(), r}); }
+  v.box = bbox(n, v.LAY); v.dirty = false;
+}
+function ensureLayout(){
+  if (!UNBOX) { layoutView(VIEWS.countries); UNBOX = VIEWS.countries.box; }   // canvas shape: the countries under the UN projection
+  if (V.dirty) layoutView(V);
+  const b = V.box;
+  VIEWBOX = {x0: Math.min(b.x0, UNBOX.x0), y0: Math.min(b.y0, UNBOX.y0), x1: Math.max(b.x1, UNBOX.x1), y1: Math.max(b.y1, UNBOX.y1)};
+}
+function layoutAll(){ for (const k in VIEWS) VIEWS[k].dirty = true; ensureLayout(); }
+
+// ---------- canvas helpers ----------
+function setupCanvas(cv, h){
+  const w = Math.max(200, Math.floor(cv.parentElement.clientWidth)), dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); cv.style.height = h + 'px'; }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  return {ctx, w, h};
+}
+const FONT = '12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+const FONT_B = '600 11.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+function placeTip(tip, wrap, x, y){
+  tip.style.display = 'block';
+  const W = wrap.clientWidth, tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = x + 14; if (left + tw > W) left = x - tw - 14; if (left < 0) left = Math.max(0, Math.min(W - tw, x - tw / 2));
+  let top = y - th - 12; if (top < 0) top = y + 16;
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+
+// ---------- map ----------
+let SCR = null;   // screen geometry of the last frame, for hit testing
+function drawMap(){
+  const cv = $('map'), wrap = $('mapWrap');
+  const W = Math.max(200, wrap.clientWidth);
+  const bw = UNBOX.x1 - UNBOX.x0, bh = UNBOX.y1 - UNBOX.y0;
+  const h = Math.round(Math.min(760, Math.max(170, W * bh / bw)));
+  const {ctx, w} = setupCanvas(cv, h);
+  const vw = VIEWBOX.x1 - VIEWBOX.x0, vh = VIEWBOX.y1 - VIEWBOX.y0, p = 6;
+  const s = Math.min((w - 2 * p) / vw, (h - 2 * p) / vh);
+  const ox = (w - vw * s) / 2 - VIEWBOX.x0 * s, oy = (h - vh * s) / 2 - VIEWBOX.y0 * s;
+  const n = V.n, L = V.LAY[S.t], m = METRICS[S.metric];
+  const sx = new Float64Array(n), sy = new Float64Array(n), sr = new Float64Array(n);
+  for (let i = 0; i < n; i++) { sx[i] = L.x[i] * s + ox; sy[i] = L.y[i] * s + oy; sr[i] = L.r[i] * s; }
+  const order = Array.from({length: n}, (_, i) => i).sort((a, b) => sr[b] - sr[a]);
+  const fills = new Array(n);
+  for (const i of order) {
+    const r = Math.max(sr[i], 1.1);
+    fills[i] = colorOf(m, m.val(i, S.t));
+    ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, Math.PI * 2);
+    ctx.fillStyle = fills[i]; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = C.surface; ctx.stroke();
+  }
+  // outlines: changed (dashed), hover, selection
+  const selI = S.sel != null ? V.index(S.sel) : null;
+  for (const i of order) {
+    if (V.custom(i) && i !== selI) { ctx.save(); ctx.setLineDash([3, 2.5]); ctx.lineWidth = 1.5; ctx.strokeStyle = C.ink; ctx.beginPath(); ctx.arc(sx[i], sy[i], Math.max(sr[i], 1.1) + 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+  }
+  const ring = (i, lw) => { if (i == null) return; ctx.beginPath(); ctx.arc(sx[i], sy[i], Math.max(sr[i], 1.1) + 2, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = C.ink; ctx.stroke(); };
+  if (S.hover != null && S.hover !== selI) ring(S.hover, 1.5);
+  ring(selI, 2.5);
+  // labels
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const i of order) {
+    const r = sr[i]; if (r < 10.5) continue;
+    ctx.font = FONT_B;
+    const nm = V.name(i), short = V.short(i);
+    let text = null;
+    if (ctx.measureText(nm).width <= 2 * r - 8) text = nm; else if (ctx.measureText(short).width <= 2 * r - 5) text = short;
+    if (!text) {
+      if (V === VIEWS.continents) {
+        ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = C.surface; ctx.strokeText(nm, sx[i], sy[i] + r + 11);
+        ctx.fillStyle = C.ink; ctx.fillText(nm, sx[i], sy[i] + r + 11);
+      }
+      continue;
+    }
+    ctx.fillStyle = luminance(fills[i]) < 0.3 ? '#fcfcfb' : '#0b0b0b';
+    if (r >= 30) {
+      ctx.fillText(text, sx[i], sy[i] - 7);
+      ctx.font = FONT; ctx.globalAlpha = 0.85; ctx.fillText(fmtPop(V.pop(i, S.t)), sx[i], sy[i] + 8); ctx.globalAlpha = 1;
+    } else ctx.fillText(text, sx[i], sy[i]);
+  }
+  if (V === VIEWS.countries) drawRegionLabels(ctx, sx, sy, sr, w, h);
+  SCR = {sx, sy, sr};
+}
+function drawRegionLabels(ctx, sx, sy, sr, w, h){
+  const acc = {};
+  for (let i = 0; i < N; i++) {
+    const a = acc[REG[i]] || (acc[REG[i]] = {w: 0, x: 0, y: 0, top: Infinity, bot: -Infinity, left: Infinity});
+    const wt = sr[i] * sr[i] + 0.01;
+    a.w += wt; a.x += sx[i] * wt; a.y += sy[i] * wt;
+    if (sr[i] >= 4) { a.top = Math.min(a.top, sy[i] - sr[i]); a.bot = Math.max(a.bot, sy[i] + sr[i]); a.left = Math.min(a.left, sx[i] - sr[i]); }
+  }
+  ctx.font = '700 12.5px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  for (const r of REGIONS) {
+    const a = acc[r]; if (!a) continue;
+    const lines = T.regionsShort[r].split('\n'), tw = Math.max(...lines.map(l => ctx.measureText(l).width));
+    const place = REG_PLACE[r];
+    let x = place === 'left' && isFinite(a.left) ? a.left - tw / 2 - 8 : a.x / a.w, y = place === 'top' && isFinite(a.top) ? a.top - 10 : place === 'bottom' && isFinite(a.bot) ? a.bot + 11 : a.y / a.w;
+    x = Math.max(tw / 2 + 4, Math.min(w - tw / 2 - 4, x)); y = Math.max(10, Math.min(h - 10, y));
+    lines.forEach((l, k) => {
+      const ly = y + (k - (lines.length - 1) / 2) * 15;
+      ctx.lineWidth = 4; ctx.strokeStyle = C.surface; ctx.strokeText(l, x, ly);
+      ctx.fillStyle = C.ink; ctx.fillText(l, x, ly);
+    });
+  }
+}
+function hitTest(x, y){
+  if (!SCR) return null;
+  let best = null, bestR = Infinity;
+  for (let i = 0; i < SCR.sx.length; i++) {
+    const r = Math.max(SCR.sr[i], 5) + 1.5, dx = x - SCR.sx[i], dy = y - SCR.sy[i];
+    if (dx * dx + dy * dy <= r * r && SCR.sr[i] < bestR) { best = i; bestR = SCR.sr[i]; }
+  }
+  return best;
+}
+function mapTip(i, x, y){
+  const tip = $('mapTip');
+  if (i == null) { tip.style.display = 'none'; return; }
+  const t = S.t, st = V.stat(i, t), P = V.pop(i, t);
+  const row = (k, v) => `<div class="r"><span class="k">${k}</span><span>${v}</span></div>`;
+  let foot;
+  if (V === VIEWS.continents) {
+    const g = CONT[i], ch = g.members.filter(j => hasOv(CS[j].iso3)).length;
+    foot = row(T.tipCountries(g.members.length), ch ? esc(T.contChanged(ch, g.members.length)) : esc(T.scUN));
+  } else foot = row(T.tipRegion, esc(T.regions[REG[i]])) + `<div class="r"><span class="k">${V.custom(i) ? T.scCustom : T.scUN}</span><span></span></div>`;
+  tip.innerHTML = `<div class="t">${esc(V.name(i))}</div>` +
+    row(T.tipPop + ' ' + (Y0 + t), fmtPop(P)) +
+    (t > 0 ? row(T.tipChange(Y0), fmtChange(P / V.pop(i, 0) - 1)) : '') +
+    row(T.tipTfr, f2.format(st.tfr)) + row(T.tipMedian, f1.format(st.med)) + row(T.tipOld, fmtPct(st.old)) + foot;
+  placeTip(tip, $('mapWrap'), x, y);
+}
+function renderLegend(){
+  $('mapNote').textContent = V === VIEWS.continents ? T.mapNoteCont : T.mapNote;
+  const m = METRICS[S.metric];
+  if (m.cat) {
+    const items = V === VIEWS.continents ? CONT.map(g => [CONT_REGION[g.id], g.nm]) : REGIONS.map(r => [r, T.regions[r]]);
+    $('legend').innerHTML = items.map(([r, l]) => `<span><i class="lg-box" style="background:${C['rg' + r]}"></i>${esc(l)}</span>`).join('');
+    return;
+  }
+  const labels = legendLabels(m);
+  $('legend').innerHTML = labels.map((l, b) => `<span><i class="lg-box" style="background:${C[(m.div ? 'd' : 's') + b]}"></i>${esc(l)}</span>`).join('');
+}
+
+// ---------- line charts ----------
+const CH = {};
+function lineChart(id, tipId, series, fmt, h){
+  const cv = $(id);
+  const {ctx, w} = setupCanvas(cv, h);
+  let max = 0; for (const s of series) for (const v of s.vals) max = Math.max(max, v);
+  const step = niceStep(max / 5), top = Math.ceil(max * 1.04 / step) * step;
+  const ticks = []; for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
+  ctx.font = FONT;
+  const axis = (v) => fmtAxis(v, step);
+  const padL = Math.ceil(Math.max(...ticks.map(v => ctx.measureText(axis(v)).width))) + 12, padR = 14, padT = 8, padB = 24;
+  const f = {padL, padR, padT, padB, w, h, top};
+  const xOf = (t) => padL + (w - padL - padR) * t / H, yOf = (v) => padT + (h - padT - padB) * (1 - v / top);
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (const v of ticks) {
+    ctx.strokeStyle = v === 0 ? C.axis : C.grid; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, Math.round(yOf(v)) + 0.5); ctx.lineTo(w - padR, Math.round(yOf(v)) + 0.5); ctx.stroke();
+    ctx.fillStyle = C.muted; ctx.fillText(axis(v), padL - 8, yOf(v));
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let y = Y0; y <= Y1; y++) if (y === Y0 || y % 20 === 0 || y === Y1) { if (y !== Y0 && y !== Y1 && Math.abs(y - Y1) < 8) continue; ctx.fillText(String(y), xOf(y - Y0), h - padB + 7); }
+  for (const s of series) {
+    ctx.save(); ctx.strokeStyle = s.color; ctx.lineWidth = 2; ctx.lineJoin = 'round'; if (s.dash) ctx.setLineDash([5, 4]);
+    ctx.beginPath(); s.vals.forEach((v, t) => t ? ctx.lineTo(xOf(t), yOf(v)) : ctx.moveTo(xOf(t), yOf(v))); ctx.stroke(); ctx.restore();
+  }
+  const mark = (t, color, lw) => { ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath(); ctx.moveTo(xOf(t), padT); ctx.lineTo(xOf(t), h - padB); ctx.stroke(); };
+  mark(S.t, C.surface, 4); mark(S.t, C.ink, 1.5);
+  const st = CH[id] || (CH[id] = {});
+  Object.assign(st, {series, fmt, f, xOf, yOf, tipId});
+  if (st.hover != null) {
+    mark(st.hover, C.muted, 1);
+    for (const s of series) { ctx.beginPath(); ctx.arc(xOf(st.hover), yOf(s.vals[st.hover]), 4.5, 0, Math.PI * 2); ctx.fillStyle = s.color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.surface; ctx.stroke(); }
+  }
+  if (!st.bound) {
+    st.bound = true;
+    const move = (e) => {
+      const r = cv.getBoundingClientRect(), x = e.clientX - r.left, F = st.f;
+      const t = Math.round((x - F.padL) / (F.w - F.padL - F.padR) * H);
+      if (t < 0 || t > H) { leave(); return; }
+      st.hover = t; st.redraw();
+      const tip = $(st.tipId);
+      tip.innerHTML = `<div class="t">${Y0 + t}</div>` + st.series.map(s => `<div class="r"><span class="k"><i class="lg-line${s.dash ? ' dash' : ''}" style="border-color:${s.color}"></i>${esc(s.label)}</span><span>${st.fmt(s.vals[t])}</span></div>`).join('');
+      placeTip(tip, cv.parentElement, st.xOf(t), e.clientY - r.top);
+    };
+    const leave = () => { if (st.hover == null) return; st.hover = null; $(st.tipId).style.display = 'none'; st.redraw(); };
+    cv.addEventListener('pointermove', move); cv.addEventListener('pointerleave', leave);
+    cv.addEventListener('click', (e) => { const r = cv.getBoundingClientRect(), F = st.f; const t = Math.round((e.clientX - r.left - F.padL) / (F.w - F.padL - F.padR) * H); if (t >= 0 && t <= H) setYear(t); });
+  }
+}
+function legendHtml(items){
+  return items.map(s => `<span><i class="lg-line${s.dash ? ' dash' : ''}" style="border-color:${s.color}"></i>${esc(s.label)}</span>`).join('');
+}
+function popSeries(un, cur, custom){
+  return custom ? [{vals: un, color: C.muted, dash: true, label: T.lgUN}, {vals: cur, color: C.accent, label: T.lgYou}]
+                : [{vals: un, color: C.accent, label: T.lgUN}];
+}
+function drawWorldChart(){
+  const custom = anyOv();
+  const series = popSeries(WORLD_UN, WORLD, custom);
+  $('worldLegend').innerHTML = custom ? legendHtml(series) : '';
+  $('worldLegend').hidden = !custom;
+  const w = custom ? WORLD : WORLD_UN;
+  $('worldChartSub').textContent = `${Y0}: ${fmtPop(w[0])} → ${Y1}: ${fmtPop(w[H])}` + (custom ? ` · ${T.lgUN}: ${fmtPop(WORLD_UN[H])}` : '');
+  CH.cvWorld = CH.cvWorld || {}; CH.cvWorld.redraw = drawWorldChart;
+  lineChart('cvWorld', 'tipWorld', series, fmtPop, 240);
+}
+function drawCountryChart(){
+  if (!S.sel || !$('cvCountry')) return;
+  const v = isCont(S.sel) ? VIEWS.continents : VIEWS.countries, i = v.index(S.sel), custom = v.custom(i);
+  const un = Float64Array.from({length: H + 1}, (_, t) => v.popUN(i, t)), cur = Float64Array.from({length: H + 1}, (_, t) => v.pop(i, t));
+  const series = popSeries(un, cur, custom);
+  $('countryLegend').innerHTML = custom ? legendHtml(series) : '';
+  $('countryLegend').hidden = !custom;
+  CH.cvCountry = CH.cvCountry || {}; CH.cvCountry.redraw = drawCountryChart;
+  lineChart('cvCountry', 'tipCountry', series, fmtPop, 170);
+}
+
+// ---------- top table ----------
+function renderTop(){
+  const t = S.t, cont = V === VIEWS.continents;
+  $('topTitle').textContent = cont ? T.topTitleCont(Y0 + t) : T.topTitle(Y0 + t);
+  $('topSub').textContent = cont ? T.topSubCont : T.topSub;
+  const rank = Array.from({length: V.n}, (_, i) => i).sort((a, b) => V.pop(b, t) - V.pop(a, t)).slice(0, 15);
+  $('topTable').innerHTML = `<thead><tr><th></th><th>${cont ? T.thCont : T.thCountry}</th><th>${T.thPop}</th><th>${T.thChange}</th></tr></thead><tbody>` +
+    rank.map((i, k) => `<tr data-key="${V.key(i)}"${V.key(i) === S.sel ? ' style="font-weight:700"' : ''}><td class="rk">${k + 1}</td><td class="nm">${esc(V.name(i))}${V.custom(i) ? `<i class="mark" title="${esc(T.scCustom)}"></i>` : ''}</td><td>${fmtPop(V.pop(i, t))}</td><td>${t ? fmtChange(V.pop(i, t) / V.pop(i, 0) - 1) : '—'}</td></tr>`).join('') + '</tbody>';
+}
+
+// ---------- side panel ----------
+const PRESETS = [
+  {k: 'un', fn: () => null},
+  {k: 'rep', fn: (o) => ({...o, tfr: 2.1})},
+  {k: 'kor', fn: (o) => ({...o, tfr: 0.75})},
+  {k: 'boom', fn: (o) => ({...o, tfr: 3.0})},
+  {k: 'nomig', fn: (o) => ({...o, mig: 0})},
+];
+function applyPreset(iso, k){
+  const p = PRESETS.find(p => p.k === k), cur = OV[iso] || {years: 20};
+  const next = p.fn(cur);
+  if (next) OV[iso] = next; else delete OV[iso];
+}
+function migRange(i){
+  const u = unPath(CS[i]);
+  let m = Math.max(1000, popUN(i, 0) * 0.012, ...u.mig.map(v => Math.abs(v) * 1.5));
+  const step = niceStep(m / 100);
+  return {max: Math.ceil(m / step) * step, step};
+}
+const SL = {
+  tfr: {min: 0.5, max: 8, step: 0.05, fmt: (v) => f2.format(v)},
+  e0m: {min: 40, max: 100, step: 0.5, fmt: (v) => f1.format(v) + T.yrs},
+  e0f: {min: 40, max: 100, step: 0.5, fmt: (v) => f1.format(v) + T.yrs},
+  mig: {fmt: (v) => v === 0 ? T.noMig : (v > 0 ? '+' : '') + fmtPop(v) + T.perYear},
+};
+const chipsHtml = (attr) => PRESETS.map(p => `<button type="button" class="chip" ${attr}="${p.k}">${esc(T.presets[p.k])}</button>`).join('');
+function renderSide(){
+  const side = $('side');
+  if (!S.sel) {
+    const changed = CS.filter(c => hasOv(c.iso3));
+    const opts = CS.slice().sort((a, b) => a.nm.localeCompare(b.nm, LANG)).map(c => `<option value="${c.iso3}">${esc(c.nm)}</option>`).join('');
+    side.innerHTML = `
+      <div class="side-top"><span class="badge${changed.length ? ' custom' : ''}">${changed.length ? T.scCustom : T.scUN}</span></div>
+      <h2>${T.world}</h2>
+      <div class="stats2" id="sideStats"></div>
+      <div class="field"><span class="lbl">${T.viewLbl}</span>
+        <div class="seg" role="group" aria-label="${esc(T.viewLbl)}">
+          <button type="button" data-view="countries" aria-pressed="${S.view === 'countries'}">${T.viewCountries}</button>
+          <button type="button" data-view="continents" aria-pressed="${S.view === 'continents'}">${T.viewContinents}</button>
+        </div>
+      </div>
+      <div class="field"><label class="lbl" for="pick">${T.pick}</label><select id="pick"><option value="">—</option>${opts}</select><div class="ctl-note">${T.pickHint}</div></div>
+      <div class="field"><span class="lbl">${T.allTitle}</span><div class="chips">${chipsHtml('data-all')}</div></div>
+      <div class="field"><span class="lbl">${T.changedTitle(changed.length)}</span>
+        ${changed.length ? `<div class="chiplist">${changed.map(c => `<button type="button" class="chip" data-open="${c.iso3}">${esc(c.nm)}<span class="x" data-clear="${c.iso3}" title="${esc(T.presets.un)}">×</span></button>`).join('')}</div>
+        <div style="margin-top:10px"><button type="button" class="btn" id="resetAll">${T.resetAll}</button></div>` : `<div class="ctl-note">${T.noneChanged}</div>`}
+      </div>`;
+    $('pick').addEventListener('change', (e) => { if (e.target.value) openCountry(e.target.value); });
+    side.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+    side.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
+      CS.forEach(c => applyPreset(c.iso3, b.dataset.all));
+      for (let i = 0; i < N; i++) recompute(i);
+      changedAll();
+    }));
+    side.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', (e) => {
+      if (e.target.dataset.clear) { delete OV[e.target.dataset.clear]; recompute(IDX[e.target.dataset.clear]); changedAll(); return; }
+      openCountry(b.dataset.open);
+    }));
+    if ($('resetAll')) $('resetAll').addEventListener('click', () => { for (const k in OV) delete OV[k]; for (let i = 0; i < N; i++) recompute(i); changedAll(); });
+    updateSide();
+    return;
+  }
+  if (isCont(S.sel)) { renderContinent(); return; }
+  const iso = S.sel, i = IDX[iso], c = CS[i], mr = migRange(i);
+  const slider = (k, lim) => `
+    <div class="field">
+      <div class="ctl-head"><label for="s-${k}">${T[k]}</label><output id="o-${k}" for="s-${k}"></output></div>
+      <input type="range" id="s-${k}" min="${lim.min}" max="${lim.max}" step="${lim.step}">
+      <div class="ctl-note" id="n-${k}"></div>
+    </div>`;
+  side.innerHTML = `
+    <div class="side-top"><button type="button" class="linkbtn" id="back">${T.back}</button><span class="badge" id="scBadge"></span></div>
+    <h2>${esc(c.nm)}</h2>
+    <div class="stats2" id="sideStats"></div>
+    <div class="field"><span class="lbl">${T.quick}</span><div class="chips">${chipsHtml('data-preset')}</div></div>
+    ${slider('tfr', SL.tfr)}${slider('e0m', SL.e0m)}${slider('e0f', SL.e0f)}${slider('mig', {min: -mr.max, max: mr.max, step: mr.step})}
+    <div class="field">
+      <div class="ctl-head"><label for="s-years">${T.years}</label><output id="o-years" for="s-years"></output></div>
+      <input type="range" id="s-years" min="0" max="60" step="1">
+      <div class="ctl-note">${T.yearsNote}</div>
+    </div>
+    <div class="mini-chart">
+      <h3 class="ch-title">${T.countryChart}</h3>
+      <div class="legend" id="countryLegend"></div>
+      <div class="chart-wrap"><canvas id="cvCountry" role="img" aria-label="${esc(T.countryChart + ' — ' + c.nm)}"></canvas><div class="tip" id="tipCountry"></div></div>
+    </div>
+    <p style="margin:12px 0 0"><a class="linkbtn" id="pyrLink" href="index.html#c=${iso}">${T.pyrLink}</a></p>`;
+  delete CH.cvCountry;
+  $('back').addEventListener('click', () => select(null));
+  side.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { applyPreset(iso, b.dataset.preset); changedCountry(iso); }));
+  for (const k of KEYS) {
+    $('s-' + k).addEventListener('input', (e) => { const o = OV[iso] || (OV[iso] = {years: 20}); o[k] = +e.target.value; changedCountry(iso); });
+  }
+  $('s-years').addEventListener('input', (e) => { const o = OV[iso] || (OV[iso] = {years: 20}); o.years = +e.target.value; changedCountry(iso); });
+  syncSliders();
+  updateSide();
+}
+function renderContinent(){
+  const side = $('side'), k = CIDX[S.sel], g = CONT[k];
+  const members = g.members.slice().sort((a, b) => CS[a].nm.localeCompare(CS[b].nm, LANG));
+  const ch = g.members.filter(i => hasOv(CS[i].iso3)).length;
+  side.innerHTML = `
+    <div class="side-top"><button type="button" class="linkbtn" id="back">${T.back}</button><span class="badge${ch ? ' custom' : ''}">${ch ? T.scCustom : T.scUN}</span></div>
+    <h2>${esc(g.nm)}</h2>
+    <div class="stats2" id="sideStats"></div>
+    <div class="field"><span class="lbl">${T.contAll}</span><div class="chips">${chipsHtml('data-cont')}</div>
+      <div class="ctl-note">${esc(T.contChanged(ch, g.members.length))}. ${esc(T.contNote)}</div></div>
+    <div class="field"><label class="lbl" for="pickC">${T.contPick}</label><select id="pickC"><option value="">—</option>${members.map(i => `<option value="${CS[i].iso3}">${esc(CS[i].nm)}${hasOv(CS[i].iso3) ? ' •' : ''}</option>`).join('')}</select></div>
+    <div class="mini-chart">
+      <h3 class="ch-title">${T.countryChart}</h3>
+      <div class="legend" id="countryLegend"></div>
+      <div class="chart-wrap"><canvas id="cvCountry" role="img" aria-label="${esc(T.countryChart + ' — ' + g.nm)}"></canvas><div class="tip" id="tipCountry"></div></div>
+    </div>
+    <p style="margin:12px 0 0"><a class="linkbtn" href="index.html#c=${g.id}">${T.pyrLinkCont}</a></p>`;
+  delete CH.cvCountry;
+  $('back').addEventListener('click', () => select(null));
+  $('pickC').addEventListener('change', (e) => { if (e.target.value) openCountry(e.target.value); });
+  side.querySelectorAll('[data-cont]').forEach(b => b.addEventListener('click', () => {
+    for (const i of g.members) { applyPreset(CS[i].iso3, b.dataset.cont); recompute(i); }
+    changedAll();
+  }));
+  updateSide();
+}
+function syncSliders(){
+  const iso = S.sel, c = CS[IDX[iso]], u = unPath(c), o = OV[iso] || {};
+  for (const k of KEYS) {
+    const own = o[k] != null, v = own ? o[k] : at(u[k], H);
+    $('s-' + k).value = v;
+    const fmt = SL[k].fmt;
+    $('o-' + k).textContent = fmt(v);
+    $('n-' + k).innerHTML = own
+      ? esc(T.ownNote(fmt(at(u[k], 0)), fmt(o[k]), o.years)) + ` · <button type="button" class="linkbtn" data-reset="${k}">${T.toUN}</button>`
+      : esc(T.unNote(fmt(at(u[k], 0)), fmt(at(u[k], H))));
+  }
+  const yrs = o.years != null ? o.years : 20;
+  $('s-years').value = yrs;
+  $('o-years').textContent = yrs === 0 ? '0' : yrs + ' ' + plural(yrs, LANG === 'en' ? 'year' : 'год', LANG === 'en' ? 'years' : 'года', LANG === 'en' ? 'years' : 'лет');
+  $('s-years').disabled = !hasOv(iso);
+  const b = $('scBadge'); b.textContent = hasOv(iso) ? T.scCustom : T.scUN; b.className = 'badge' + (hasOv(iso) ? ' custom' : '');
+}
+function updateSide(){
+  const t = S.t, yr = Y0 + t;
+  const cell = (k, v, d) => `<div><div class="k">${k}</div><div class="v">${v}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+  let html;
+  if (!S.sel) {
+    const w = anyOv() ? WORLD : WORLD_UN;
+    html = cell(T.statNow, fmtPop(w[0]), String(Y0)) + cell(T.statYear(yr), fmtPop(w[t]), t ? fmtChange(w[t] / w[0] - 1) : '') +
+      (anyOv() ? cell(T.statUN(yr), fmtPop(WORLD_UN[t]), '') : '');
+  } else if (isCont(S.sel)) {
+    const v = VIEWS.continents, i = v.index(S.sel), now = v.pop(i, t), un = v.popUN(i, t);
+    html = cell(T.statNow, fmtPop(v.pop(i, 0)), String(Y0)) + cell(T.statYear(yr), fmtPop(now), t ? fmtChange(now / v.pop(i, 0) - 1) : '') +
+      (v.custom(i) ? cell(T.statUN(yr), fmtPop(un), t ? fmtChange(un / v.popUN(i, 0) - 1) : '') : '');
+  } else {
+    const i = IDX[S.sel];
+    html = cell(T.statNow, fmtPop(pop(i, 0)), String(Y0)) + cell(T.statYear(yr), fmtPop(pop(i, t)), t ? fmtChange(pop(i, t) / pop(i, 0) - 1) : '') +
+      (hasOv(S.sel) ? cell(T.statUN(yr), fmtPop(popUN(i, t)), t ? fmtChange(popUN(i, t) / popUN(i, 0) - 1) : '') : '');
+  }
+  $('sideStats').innerHTML = html;
+  drawCountryChart();
+}
+
+// ---------- updates ----------
+let layoutTimer = 0;
+function scheduleLayout(){
+  clearTimeout(layoutTimer);
+  for (const k in VIEWS) if (VIEWS[k] !== V) VIEWS[k].dirty = true;   // the other view relays out when shown
+  layoutTimer = setTimeout(() => { layoutAll(); drawMap(); }, 80);
+}
+function refreshWorld(){ WORLD = anyOv() ? worldSeries(pop) : WORLD_UN; }
+function changedCountry(iso){
+  recompute(IDX[iso]); refreshWorld(); syncSliders();
+  updateSide(); renderTop(); drawWorldChart(); updateHeader(); scheduleLayout();
+}
+function changedAll(){ refreshWorld(); renderSide(); renderTop(); drawWorldChart(); updateHeader(); scheduleLayout(); }
+function select(key){
+  S.sel = key; renderSide(); drawMap(); renderTop();
+  if (key && window.innerWidth <= 1000) $('side').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function setView(view){
+  if (S.view === view) return;
+  S.view = view; V = VIEWS[view]; S.hover = null; mapTip(null);
+  ensureLayout(); renderLegend(); renderSide(); drawMap(); renderTop();
+}
+// opening a country always shows the countries view, so the country is visible on the map
+function openCountry(iso){
+  if (S.view !== 'countries') { S.view = 'countries'; V = VIEWS.countries; S.hover = null; ensureLayout(); renderLegend(); }
+  select(iso);
+}
+function updateHeader(){
+  $('yearBig').textContent = Y0 + S.t;
+  const w = anyOv() ? WORLD : WORLD_UN;
+  $('worldSub').textContent = `${T.worldNow(Y0 + S.t)}: ${fmtPop(w[S.t])}`;
+}
+function setYear(t){
+  S.t = Math.max(0, Math.min(H, t)); $('year').value = S.t;
+  updateHeader(); drawMap(); renderTop(); updateSide(); drawWorldChart();
+}
+
+// ---------- play ----------
+const ICON_PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5v11l9-5.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>';
+let raf = 0, last = 0, acc = 0;
+function play(){
+  if (S.t >= H) setYear(0);
+  S.playing = true; $('play').innerHTML = ICON_PAUSE; $('play').setAttribute('aria-label', T.pause);
+  last = performance.now(); acc = 0;
+  const tick = (now) => {
+    if (!S.playing) return;
+    acc += (now - last) / 1000 * 10; last = now;
+    if (acc >= 1) { const n = Math.floor(acc); acc -= n; setYear(S.t + n); if (S.t >= H) { stop(); return; } }
+    raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}
+function stop(){ S.playing = false; cancelAnimationFrame(raf); $('play').innerHTML = ICON_PLAY; $('play').setAttribute('aria-label', T.play); }
+
+// ---------- init ----------
+document.querySelectorAll('[data-t]').forEach(e => { e.innerHTML = T[e.dataset.t]; });
+document.querySelector('.nav').setAttribute('aria-label', T.navAria);
+$('map').setAttribute('aria-label', T.mapAria);
+$('year').setAttribute('aria-label', T.yearAria);
+$('year').max = H; $('year').value = S.t;
+$('tlLabels').innerHTML = [Y0, 2040, 2060, 2080, Y1].map(y => `<span>${y}</span>`).join('');
+$('metric').innerHTML = Object.keys(METRICS).map(k => `<option value="${k}">${esc(T.metrics[k])}</option>`).join('');
+$('metric').addEventListener('change', (e) => { S.metric = e.target.value; renderLegend(); drawMap(); });
+$('year').addEventListener('input', (e) => { stop(); setYear(+e.target.value); });
+$('play').innerHTML = ICON_PLAY; $('play').setAttribute('aria-label', T.play);
+$('play').addEventListener('click', () => S.playing ? stop() : play());
+$('side').addEventListener('click', (e) => {
+  const r = e.target.closest('[data-reset]'), iso = S.sel; if (!r || !iso || isCont(iso)) return;
+  const o = OV[iso]; if (o) { delete o[r.dataset.reset]; if (!hasOv(iso)) delete OV[iso]; }
+  changedCountry(iso);
+});
+const mapCv = $('map');
+mapCv.addEventListener('pointermove', (e) => {
+  const r = mapCv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const i = hitTest(x, y);
+  if (i !== S.hover) { S.hover = i; drawMap(); }
+  mapTip(i, x, y);
+});
+mapCv.addEventListener('pointerleave', () => { S.hover = null; mapTip(null); drawMap(); });
+mapCv.addEventListener('click', (e) => {
+  const r = mapCv.getBoundingClientRect(), i = hitTest(e.clientX - r.left, e.clientY - r.top);
+  select(i == null ? null : V.key(i));
+});
+$('topTable').addEventListener('click', (e) => {
+  const tr = e.target.closest('tr[data-key]'); if (!tr) return;
+  const key = tr.dataset.key;
+  if (isCont(key)) select(key); else openCountry(key);
+});
+// optional start state from the address: #view=continents&color=region&year=2050
+try {
+  const q = new URLSearchParams(location.hash.slice(1));
+  if (METRICS[q.get('color')]) { S.metric = q.get('color'); $('metric').value = S.metric; }
+  if (VIEWS[q.get('view')]) { S.view = q.get('view'); V = VIEWS[S.view]; }
+  const y = +q.get('year'); if (y >= Y0 && y <= Y1) { S.t = y - Y0; $('year').value = S.t; }
+} catch (e) {}
+readColors();
+layoutAll();
+renderLegend(); renderSide(); renderTop(); updateHeader(); drawMap(); drawWorldChart();
+let rsz = 0;
+const redrawAll = () => { drawMap(); drawWorldChart(); drawCountryChart(); };
+new ResizeObserver(() => { cancelAnimationFrame(rsz); rsz = requestAnimationFrame(redrawAll); }).observe(document.querySelector('.app'));
+const mq = window.matchMedia('(prefers-color-scheme: dark)');
+(mq.addEventListener ? mq.addEventListener.bind(mq, 'change') : mq.addListener.bind(mq))(() => { readColors(); renderLegend(); redrawAll(); });
+})();
+</script>
+</body>
+</html>
+<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="46126427-35f9-4b82-9bbc-42c947b3f335" data-app-host="app.netlify.com" data-account-tier="free"></script>

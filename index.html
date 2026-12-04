@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- This site is hosted on Netlify. Anyone can build and deploy a site
+     like this one for free: https://netlify.new/?utm_campaign=loops&utm_source=ai-legible&utm_medium=owned&utm_content=comment&utm_id=46126427-35f9-4b82-9bbc-42c947b3f335
+     Netlify hosting facts for this site: static/SSR served via Netlify Edge. -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomorrow's Population</title>
+<meta name="description" content="Population pyramid simulator: pick a country, set fertility, life expectancy and migration, and see what the population looks like in 100 years.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <nav class="nav" aria-label="Sections"><a aria-current='page' href='/'>Pyramid</a><a href='/map'>World map</a></nav>
+    <h1>Tomorrow's Population</h1>
+    <p>Pick a country, set fertility, life expectancy and migration, and watch the age pyramid change over the next&nbsp;100&nbsp;years. You can compare two countries.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="card" aria-label="Scenario settings">
+      <div class="field" id="cmpField">
+        <div class="tabs" id="scTabs" role="tablist" aria-label="Countries being compared" hidden></div>
+        <div class="tabs-note" id="tabsNote" hidden>The settings below apply to the selected tab.</div>
+        <button class="btn wide" id="addCmp" type="button">+ Compare with another country</button>
+      </div>
+
+      <div class="field">
+        <label class="lbl" for="country">Country, continent or group</label>
+        <select id="country"></select>
+        <details class="members" id="members" hidden>
+          <summary id="membersSum"></summary>
+          <p id="membersList"></p>
+        </details>
+      </div>
+
+      <div class="field">
+        <span class="lbl">Quick scenarios</span>
+        <div class="chips" id="presets"></div>
+      </div>
+
+      <hr class="sep">
+
+      <div class="field">
+        <div class="ctl-head"><label for="tfr">Fertility</label><output id="tfrOut" for="tfr"></output></div>
+        <div class="range-wrap"><input type="range" id="tfr" min="0.5" max="8" step="0.01"><i class="now-mark" id="tfrMark"></i></div>
+        <div class="ctl-note">children per woman (TFR) · now <b id="tfrNow"></b> · replacement ≈ 2.1</div>
+      </div>
+
+      <div class="field">
+        <span class="lbl" style="font-size:14px;color:var(--ink);margin-bottom:8px">Life expectancy at birth</span>
+        <div class="sex-pair">
+          <div>
+            <div class="ctl-head"><label for="e0m"><i class="sw m"></i>Men</label><output id="e0mOut" for="e0m"></output></div>
+            <div class="range-wrap"><input type="range" id="e0m" min="30" max="100" step="0.1"><i class="now-mark" id="e0mMark"></i></div>
+            <div class="ctl-note">now <b id="e0mNow"></b></div>
+          </div>
+          <div>
+            <div class="ctl-head"><label for="e0f"><i class="sw f"></i>Women</label><output id="e0fOut" for="e0f"></output></div>
+            <div class="range-wrap"><input type="range" id="e0f" min="30" max="100" step="0.1"><i class="now-mark" id="e0fMark"></i></div>
+            <div class="ctl-note">now <b id="e0fNow"></b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="field" id="migField">
+        <div class="ctl-head"><label for="mig">Net migration</label><output id="migOut" for="mig"></output></div>
+        <div class="range-wrap"><input type="range" id="mig"><i class="now-mark" id="migMark"></i></div>
+        <div class="ctl-note" id="migNote"></div>
+      </div>
+
+      <div class="field">
+        <div class="ctl-head"><label for="years">Transition to new values</label><output id="yearsOut" for="years"></output></div>
+        <input type="range" id="years" min="0" max="60" step="1">
+        <div class="ctl-note">rates move gradually from current to target values, then stay constant</div>
+      </div>
+
+      <details class="adv">
+        <summary>More settings</summary>
+        <div class="inner">
+          <div class="field">
+            <div class="ctl-head"><label for="mab">Mean age of mothers at birth</label><output id="mabOut" for="mab"></output></div>
+            <input type="range" id="mab" min="22" max="35" step="0.1">
+            <div class="ctl-note">later births mean generations turn over more slowly</div>
+          </div>
+          <div class="field">
+            <div class="ctl-head"><label for="srb">Boys per 100 girls at birth</label><output id="srbOut" for="srb"></output></div>
+            <input type="range" id="srb" min="95" max="125" step="0.5">
+            <div class="ctl-note">natural level ≈ 105</div>
+          </div>
+        </div>
+      </details>
+
+      <hr class="sep">
+      <div class="row">
+        <button class="btn" id="reset" type="button">Reset</button>
+        <button class="btn" id="share" type="button">Copy link</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <section class="card" aria-label="Age pyramid">
+        <div class="pyr-head">
+          <div class="pyr-year" id="pyrYear">2024</div>
+          <div class="opts">
+            <div class="seg" role="group" aria-label="Units">
+              <button type="button" id="unitAbs" aria-pressed="true">People</button>
+              <button type="button" id="unitPct" aria-pressed="false">% of population</button>
+            </div>
+            <div class="seg" role="group" aria-label="Age groups">
+              <button type="button" id="grp1" aria-pressed="true">1-year</button>
+              <button type="button" id="grp5" aria-pressed="false">5-year</button>
+            </div>
+            <label><input type="checkbox" id="showBase" checked> outline <span id="baseYearLbl">2024</span></label>          </div>
+        </div>
+        <div class="pyr-grid" id="pyrGrid"></div>
+        <p class="pyr-note" id="pyrNote" hidden>Each pyramid has its own scale. To compare shapes, switch to “% of population”.</p>
+        <div class="timeline">
+          <button class="play" id="play" type="button" aria-label="Play animation"></button>
+          <div class="tl-range">
+            <input type="range" id="year" aria-label="Year">
+            <div class="tl-labels" id="tlLabels"></div>
+          </div>
+          <select class="speed" id="speed" aria-label="Animation speed">
+            <option value="5">slow</option>
+            <option value="12" selected>normal</option>
+            <option value="25">fast</option>
+          </select>
+        </div>
+      </section>
+
+      <section id="tiles" aria-label="Figures for the selected year"></section>
+
+      <section class="charts" id="charts"></section>
+
+      <section class="card">
+        <details class="more">
+          <summary>Year-by-year table</summary>
+          <div id="tbl"></div>
+        </details>
+      </section>
+
+      <section class="card notes">
+        <details class="more">
+          <summary>How it works</summary>
+          <p>The model uses the <b>cohort-component method</b>, the same approach as UN projections. Each year every generation gets one year older, some of its members die, women aged 15–49 have children, and migrants are added (or removed) with a typical age profile, mostly young adults.</p>
+          <p><b>Mortality</b> comes from a model life table fitted so that life expectancy at birth matches the value set for each sex. <b>Fertility</b> is the total fertility rate spread across mothers’ ages around the chosen mean age. The “Transition” slider sets how many years it takes for rates to reach their new values.</p>
+          <p><b>Migration is off by default</b>, so you can see how the population changes on its own. The current migration estimate is shown under the slider; the “Current migration” scenario turns it on.</p>
+          <p>The starting point is the 2024 population estimate by five-year age groups (UN World Population Prospects 2024, via the World Bank API), split into single years of age; migration is the 2023 estimate. Continents and country groups are treated as one country: population and migration are summed, fertility and life expectancy are averaged. That is why a group’s projection differs slightly from the sum of its countries’ projections. This is a teaching model: it shows the momentum of age structure well, but it does not replace official projections.</p>
+        </details>
+      </section>
+    </div>
+  </div>
+  <footer>Data: United Nations, World Population Prospects 2024 · World Bank WDI. Inspired by INED’s “Imagining tomorrow’s population” simulator.</footer>
+</div>
+
+<script src="data.js"></script>
+<script src="groups.js"></script>
+<script src="model.js"></script>
+<script>
+(function(){
+'use strict';
+const D = window.POP_DATA, PM = window.PopModel;
+const Y0 = D.year, H = 100, YEND = Y0 + H;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+
+// ---------- names ----------
+let dn = null; try { dn = new Intl.DisplayNames(['en'], {type:'region'}); } catch(e){}
+function ruName(c){
+  if (c.iso3 === 'WLD') return 'World';
+  if (c.iso3 === 'CHI') return 'Channel Islands';
+  if (dn && /^[A-Z]{2}$/.test(c.iso2)) { try { const n = dn.of(c.iso2); if (n && n !== c.iso2) return n; } catch(e){} }
+  return c.name;
+}
+D.countries.forEach(c => c.ru = c.ru || ruName(c));
+const byIso = Object.fromEntries(D.countries.map(c => [c.iso3, c]));
+
+// ---------- formatting ----------
+const nf = (d) => new Intl.NumberFormat('en-US', {minimumFractionDigits:d, maximumFractionDigits:d});
+const f0 = nf(0), f1 = nf(1), f2 = nf(2);
+function fmtPop(n){
+  const a = Math.abs(n), s = n < 0 ? '−' : '';
+  if (a >= 1e9) return s + f2.format(a/1e9) + ' bn';
+  if (a >= 1e6) return s + (a >= 1e8 ? f0 : f1).format(a/1e6) + ' M';
+  if (a >= 1e4) return s + f0.format(a/1e3) + 'k';
+  if (a >= 1e3) return s + f1.format(a/1e3) + 'k';
+  return s + f0.format(a);
+}
+const fmtPct = (x, d=1) => nf(d).format(x*100) + '%';
+const signed = (v, fmt) => (v > 0 ? '+' : v < 0 ? '−' : '±') + fmt(Math.abs(v));
+function niceStep(raw){ if (!(raw > 0)) return 1; const p = Math.pow(10, Math.floor(Math.log10(raw))); const m = raw/p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+function plural(n, one, few, many){ return n === 1 ? one : many; }
+const C = {};
+function readColors(){ const cs = getComputedStyle(document.documentElement); ['surface','ink','ink-2','muted','grid','axis','male','female','age1','age2','age3','hover','cmp'].forEach(k => C[k] = cs.getPropertyValue('--' + k).trim()); }
+const scColor = (k) => k === 0 ? C.ink : C.cmp;
+const scVar = (k) => k === 0 ? 'var(--ink)' : 'var(--cmp)';
+
+// ---------- state ----------
+// Each scenario: a country + its own parameters. One scenario normally, two in compare mode.
+const SC = [];
+let ACT = 0;
+const V = { year: Y0, unit: 'abs', group: 1, showBase: true, playing: false };
+function defaults(c){ return {tfr: c.tfr, e0m: c.e0m, e0f: c.e0f, mig: 0, years: 20, mab: 30, srb: 105}; }
+function newScen(iso){ return {iso, p: defaults(byIso[iso]), hover: null}; }
+const cmp = () => SC.length > 1;
+const cur = () => SC[ACT];
+
+// ---------- country select ----------
+(function fillCountries(){
+  const sel = $('country');
+  const add = (label, list, sort) => {
+    const g = document.createElement('optgroup'); g.label = label;
+    (sort ? list.sort((a,b) => a.ru.localeCompare(b.ru, 'en')) : list).forEach(c => g.appendChild(new Option(c.ru, c.iso3)));
+    sel.appendChild(g);
+  };
+  add('World', D.countries.filter(c => c.iso3 === 'WLD'));
+  add('Continents', D.countries.filter(c => c.kind === 'continent'));
+  add('Country groups', D.countries.filter(c => c.kind === 'group'));
+  add('Countries and territories', D.countries.filter(c => c.iso3 !== 'WLD' && !c.kind), true);
+})();
+
+// ---------- presets ----------
+const PRESETS = [
+  {label:'As now', fn: c => defaults(c)},
+  {label:'Replacement 2.1', fn: (c,p) => ({...p, tfr: 2.1})},
+  {label:'Korea-level 0.75', fn: (c,p) => ({...p, tfr: 0.75})},
+  {label:'Baby boom 3.0', fn: (c,p) => ({...p, tfr: 3.0})},
+  {label:'Current migration', fn: (c,p) => ({...p, mig: c.mig || 0})},
+  {label:'+10 years of life', fn: (c,p) => ({...p, e0m: Math.min(100, c.e0m + 10), e0f: Math.min(100, c.e0f + 10)})},
+];
+PRESETS.forEach(pr => {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'chip'; b.textContent = pr.label;
+  b.onclick = () => { const s = cur(); s.p = pr.fn(byIso[s.iso], s.p); syncControls(); recompute(); };
+  $('presets').appendChild(b);
+});
+
+// ---------- controls ----------
+function popOf(c){ return c.m.reduce((a,b)=>a+b,0) + c.f.reduce((a,b)=>a+b,0); }
+function migRange(c){
+  const P0 = popOf(c);
+  const r = Math.max(Math.abs(c.mig || 0) * 2.5, P0 * 0.006, 2000);
+  const step = niceStep(r / 300);
+  return {max: Math.ceil(r / step) * step, step, P0};
+}
+function setMark(id, input, v){
+  const min = +input.min, max = +input.max; const t = Math.min(1, Math.max(0, (v - min) / (max - min)));
+  $(id).style.left = `calc(${t*100}% + ${8 - t*16}px)`;   // native thumb ≈16px: keep the mark under its centre
+}
+function syncControls(){
+  const s = cur(), c = byIso[s.iso], p = s.p;
+  $('country').value = s.iso;
+  $('members').hidden = !c.members;
+  if (c.members) {
+    const n = c.members.length;
+    $('membersSum').textContent = `Members: ${n} ${plural(n, 'country', 'countries', 'countries')}`;
+    $('membersList').textContent = c.members.map(k => byIso[k].ru).sort((a,b) => a.localeCompare(b, 'en')).join(', ') + '. ' +
+      (c.note ? c.note + '. ' : '') + 'Population and migration are summed across countries; fertility and life expectancy are population-weighted averages.';
+  }
+  $('tfr').value = p.tfr; $('e0m').value = p.e0m; $('e0f').value = p.e0f;
+  const mr = migRange(c), mig = $('mig');
+  mig.min = -mr.max; mig.max = mr.max; mig.step = mr.step;
+  p.mig = Math.max(-mr.max, Math.min(mr.max, p.mig)); mig.value = p.mig;
+  $('years').value = p.years; $('mab').value = p.mab; $('srb').value = p.srb;
+  $('tfrNow').textContent = f2.format(c.tfr);
+  $('e0mNow').textContent = f1.format(c.e0m) + ' years';
+  $('e0fNow').textContent = f1.format(c.e0f) + ' years';
+  setMark('tfrMark', $('tfr'), c.tfr); setMark('e0mMark', $('e0m'), c.e0m); setMark('e0fMark', $('e0f'), c.e0f);
+  setMark('migMark', mig, c.mig || 0);
+  $('migField').classList.toggle('disabled', s.iso === 'WLD');
+  renderTabs();
+  updateOutputs();
+}
+function updateOutputs(){
+  const s = cur(), c = byIso[s.iso], p = s.p, mr = migRange(c);
+  $('tfrOut').textContent = f2.format(p.tfr);
+  $('e0mOut').textContent = f1.format(p.e0m) + ' years';
+  $('e0fOut').textContent = f1.format(p.e0f) + ' years';
+  $('migOut').textContent = p.mig === 0 ? 'none' : (p.mig > 0 ? '+' : '') + fmtPop(p.mig) + ' a year';
+  const now = `now ${(c.mig > 0 ? '+' : '') + fmtPop(c.mig || 0)} a year`;
+  $('migNote').textContent = s.iso === 'WLD' ? 'migration is zero for the world as a whole'
+    : p.mig === 0 ? `off by default · ${now}`
+    : `≈ ${signed(p.mig / mr.P0 * 1000, v => f1.format(v))} per 1,000 people · ${now}`;
+  $('yearsOut').textContent = p.years === 0 ? 'immediately' : `over ${p.years} ${plural(p.years, 'year','years','years')}`;
+  $('mabOut').textContent = f1.format(p.mab) + ' years';
+  $('srbOut').textContent = f1.format(p.srb);
+}
+[['tfr',v=>v],['e0m',v=>v],['e0f',v=>v],['mig',v=>v],['years',v=>Math.round(v)],['mab',v=>v],['srb',v=>v]].forEach(([id, tr]) => {
+  $(id).addEventListener('input', e => { cur().p[id] = tr(+e.target.value); updateOutputs(); scheduleRecompute(); });
+});
+$('country').addEventListener('change', e => { const s = cur(); s.iso = e.target.value; s.p = defaults(byIso[s.iso]); syncControls(); recompute(true); });
+$('reset').onclick = () => { const s = cur(); s.p = defaults(byIso[s.iso]); syncControls(); recompute(); };
+$('share').onclick = async () => {
+  writeHash();
+  try { await navigator.clipboard.writeText(location.href); $('share').textContent = 'Link copied'; }
+  catch(e){ $('share').textContent = 'Link is in the address bar'; }
+  setTimeout(() => $('share').textContent = 'Copy link', 1800);
+};
+
+// ---------- compare mode ----------
+function renderTabs(){
+  const on = cmp();
+  $('scTabs').hidden = !on; $('tabsNote').hidden = !on; $('addCmp').hidden = on;
+  if (!on) return;
+  $('scTabs').innerHTML = SC.map((s, k) =>
+    `<button type="button" class="tab" role="tab" aria-selected="${k === ACT}" data-k="${k}"><i class="dot" style="background:${scVar(k)}"></i><span class="n" title="${esc(byIso[s.iso].ru)}">${esc(byIso[s.iso].ru)}</span>${k > 0 ? '<span class="x" data-x="1" title="Remove comparison" aria-label="Remove comparison">×</span>' : ''}</button>`
+  ).join('');
+}
+$('scTabs').addEventListener('click', e => {
+  const t = e.target.closest('.tab'); if (!t) return;
+  if (e.target.closest('[data-x]')) { removeCompare(); return; }
+  ACT = +t.dataset.k; syncControls();
+});
+$('addCmp').onclick = () => {
+  const iso = SC[0].iso === 'FRA' ? 'DEU' : 'FRA';
+  SC.push(newScen(iso)); ACT = 1;
+  computeScen(SC[1], true); buildLayout(); syncControls(); renderAll(); writeHashSoon();
+};
+function removeCompare(){ SC.length = 1; ACT = 0; buildLayout(); syncControls(); renderAll(); writeHashSoon(); }
+
+// ---------- view options ----------
+function setUnit(u){ V.unit = u; $('unitAbs').setAttribute('aria-pressed', u === 'abs'); $('unitPct').setAttribute('aria-pressed', u === 'pct'); updatePyrNote(); drawPyramids(); }
+$('unitAbs').onclick = () => setUnit('abs');
+$('unitPct').onclick = () => setUnit('pct');
+$('showBase').onchange = e => { V.showBase = e.target.checked; drawPyramids(); };
+function setGroup(g){
+  V.group = g; $('grp1').setAttribute('aria-pressed', g === 1); $('grp5').setAttribute('aria-pressed', g === 5);
+  SC.forEach(s => { s.hover = null; }); drawPyramids(); writeHashSoon();
+}
+$('grp1').onclick = () => setGroup(1);
+$('grp5').onclick = () => setGroup(5);
+$('baseYearLbl').textContent = Y0;
+function updatePyrNote(){ $('pyrNote').hidden = !(cmp() && V.unit === 'abs'); }
+
+const ys = $('year'); ys.min = Y0; ys.max = YEND; ys.step = 1;
+$('tlLabels').innerHTML = [0,20,40,60,80,100].map(d => `<span>${Y0 + d}</span>`).join('');
+ys.addEventListener('input', () => { stop(); setYear(+ys.value); });
+
+// ---------- play ----------
+const ICON_PLAY = '<svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg>';
+const ICON_PAUSE = '<svg viewBox="0 0 16 16"><path d="M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z"/></svg>';
+$('play').innerHTML = ICON_PLAY;
+let raf = 0, lastT = 0, acc = 0;
+function play(){
+  if (V.year >= YEND) setYear(Y0);
+  V.playing = true; $('play').innerHTML = ICON_PAUSE; $('play').setAttribute('aria-label','Pause');
+  lastT = performance.now(); acc = 0; raf = requestAnimationFrame(tick);
+}
+function stop(){ V.playing = false; cancelAnimationFrame(raf); $('play').innerHTML = ICON_PLAY; $('play').setAttribute('aria-label','Play animation'); }
+function tick(t){
+  acc += (t - lastT) / 1000 * +$('speed').value; lastT = t;
+  if (acc >= 1) { const n = Math.floor(acc); acc -= n; setYear(Math.min(YEND, V.year + n)); }
+  if (V.year >= YEND) { stop(); return; }
+  raf = requestAnimationFrame(tick);
+}
+$('play').onclick = () => V.playing ? stop() : play();
+
+// ---------- compute ----------
+function computeScen(s){
+  const c = byIso[s.iso];
+  const p = {...s.p}; if (s.iso === 'WLD') p.mig = 0;
+  s.sim = PM.simulate(c, p, H);
+  s.st = s.sim.m.map((m,i) => PM.stats(m, s.sim.f[i]));
+}
+let rcTimer = 0;
+function scheduleRecompute(){ if (rcTimer) return; rcTimer = requestAnimationFrame(() => { rcTimer = 0; recompute(); }); }
+function recompute(force){ computeScen(cur(), force); renderTabs(); renderAll(); writeHashSoon(); }
+function setYear(y){ V.year = y; ys.value = y; renderYear(); writeHashSoon(); }
+
+// ---------- layout (rebuilt when compare mode toggles) ----------
+function buildLayout(){
+  const g = $('pyrGrid');
+  g.className = 'pyr-grid' + (cmp() ? ' two' : '');
+  g.innerHTML = SC.map((s, k) => `
+    <div class="pyr-panel">
+      <div class="pyr-label">${cmp() ? `<i class="dot" style="background:${scVar(k)}"></i>` : ''}<span class="pyr-country" id="pyrCountry${k}"></span><span class="pyr-sub" id="pyrSub${k}"></span></div>
+      <div class="chart-wrap" id="pyrWrap${k}"><canvas id="pyr${k}" role="img" aria-label="Age and sex pyramid"></canvas><div class="tip" id="pyrTip${k}"></div></div>
+    </div>`).join('');
+  SC.forEach((s, k) => {
+    $('pyr' + k).addEventListener('mousemove', e => pyrHover(k, e));
+    $('pyr' + k).addEventListener('mouseleave', () => pyrLeave(k));
+  });
+  $('tiles').className = cmp() ? 'card' : 'tiles';
+  buildCharts();
+  updatePyrNote();
+}
+
+// ---------- render ----------
+function renderAll(){ renderYear(); renderTable(); }
+function renderYear(){
+  const i = V.year - Y0;
+  $('pyrYear').textContent = V.year;
+  SC.forEach((s, k) => {
+    const st = s.st[i];
+    $('pyrCountry' + k).textContent = byIso[s.iso].ru;
+    $('pyrSub' + k).textContent = `${fmtPop(st.total)} · median age ${f1.format(st.median)}`;
+  });
+  renderTiles(i);
+  drawPyramids();
+  drawCharts();
+}
+function dlt(v, v0, kind){
+  if (kind === 'pp') return `<b>${signed((v - v0) * 100, x => f1.format(x))} pp</b> vs ${Y0}`;
+  if (kind === 'abs') return `<b>${signed(v - v0, x => f1.format(x))}</b> vs ${Y0}`;
+  return `<b>${signed((v / v0 - 1) * 100, x => f1.format(x))}%</b> vs ${Y0}`;
+}
+const fmtSupport = (v) => isFinite(v) ? f1.format(v) : '—';
+function metrics(s, i){
+  const st = s.st[i], st0 = s.st[0], r = s.sim;
+  return [
+    {k:'Population', v: fmtPop(st.total), d: i ? dlt(st.total, st0.total) : `${fmtPop(st.men)} men · ${fmtPop(st.women)} women`},
+    {k:'Median age', v: f1.format(st.median) + ' years', d: i ? dlt(st.median, st0.median, 'abs') : 'half the population is older'},
+    {k:'Children 0–14', v: fmtPct(st.young), d: i ? dlt(st.young, st0.young, 'pp') : 'share of population'},
+    {k:'Older people 65+', v: fmtPct(st.old), d: i ? dlt(st.old, st0.old, 'pp') : 'share of population'},
+    {k:'People 20–64 per person 65+', v: fmtSupport(st.support), d: i ? dlt(st.support, st0.support, 'abs') : 'working-age people per older person'},
+    {k:'Dependency ratio', v: f0.format(st.dep), d: 'children and older people per 100 aged 15–64'},
+    {k:'Births this year', v: fmtPop(r.births[i]), d: `${f1.format(r.births[i] / st.total * 1000)} per 1,000 people · TFR ${f2.format(r.tfr[i])}`},
+    {k:'Deaths this year', v: fmtPop(r.deaths[i]), d: (() => { const n = r.births[i] - r.deaths[i]; return `natural ${n >= 0 ? 'increase' : 'decrease'} <b>${fmtPop(Math.abs(n))}</b>`; })()},
+  ];
+}
+function renderTiles(i){
+  if (!cmp()) {
+    $('tiles').innerHTML = metrics(SC[0], i).map(t => `<div class="tile"><div class="k">${t.k}</div><div class="v" title="${t.v}">${t.v}</div><div class="d">${t.d}</div></div>`).join('');
+    return;
+  }
+  const A = metrics(SC[0], i), B = metrics(SC[1], i);
+  $('tiles').innerHTML = `<div class="tbl-scroll"><table class="cmp-table"><thead><tr><th>${V.year}</th>${SC.map((s,k) => `<th><i class="dot" style="background:${scVar(k)}"></i>${esc(byIso[s.iso].ru)}</th>`).join('')}</tr></thead><tbody>` +
+    A.map((t, j) => `<tr><td>${t.k}</td><td>${t.v}</td><td>${B[j].v}</td></tr>`).join('') + `</tbody></table></div>`;
+}
+
+function setupCanvas(cv, h){
+  const w = Math.max(200, Math.floor(cv.parentElement.clientWidth));
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)) {
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); cv.style.height = h + 'px';
+  }
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,w,h);
+  return {ctx, w, h};
+}
+const FONT = '12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+const FONT_B = '600 13px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+function placeTip(tip, wrap, x, y){
+  tip.style.display = 'block';
+  const tw = tip.offsetWidth, th = tip.offsetHeight, W = wrap.clientWidth, Hh = wrap.clientHeight;
+  let left = x + 14, top = y + 14;
+  if (left + tw > W) left = x - tw - 14;
+  if (left < 0) left = Math.max(0, W - tw);
+  if (top + th > Hh) top = y - th - 14;
+  if (top < 0) top = 0;
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+
+// ----- pyramids -----
+function drawPyramids(){ SC.forEach((s, k) => drawPyramid(k)); }
+// rows of the pyramid, bottom to top; the last row is the open group 100+
+const nRows = () => V.group === 5 ? 21 : 101;
+function binRows(arr){
+  if (V.group === 1) return arr;
+  const out = new Float64Array(21);
+  for (let x = 0; x <= 100; x++) out[Math.min(20, Math.floor(x / 5))] += arr[x];
+  return out;
+}
+const rowAge = (b) => b * V.group;   // first age in row b
+function rowLabel(b){ const a = rowAge(b); return b === nRows() - 1 ? '100+' : V.group === 1 ? String(a) : a + '–' + (a + 4); }
+function barMax(M, F, T, pct){ const m = binRows(M), f = binRows(F); let mx = 0; for (let b = 0; b < m.length; b++) mx = Math.max(mx, m[b], f[b]); return pct ? mx / T : mx; }
+function pyrMax(s, i, pct){
+  return Math.max(barMax(s.sim.m[0], s.sim.f[0], s.st[0].total, pct), barMax(s.sim.m[i], s.sim.f[i], s.st[i].total, pct));
+}
+function drawPyramid(k){
+  const s = SC[k], cv = $('pyr' + k); if (!cv) return;
+  const narrow = cv.parentElement.clientWidth < 620;
+  const h = cmp() ? (narrow ? 440 : 500) : (narrow ? 460 : 580);
+  const {ctx, w} = setupCanvas(cv, h);
+  const i = V.year - Y0, pct = V.unit === 'pct', NR = nRows(), g5 = V.group === 5;
+  const M = binRows(s.sim.m[i]), F = binRows(s.sim.f[i]), T = s.st[i].total;
+  // Scale follows the year: never narrower than the starting year, widens only when this year's pyramid needs it.
+  // % mode: one shared scale so shapes compare directly; people: each pyramid scaled to its own country.
+  const max = pct ? Math.max(...SC.map(q => pyrMax(q, i, true))) : pyrMax(s, i, false);
+  const padT = 26, padB = 30, gap = g5 ? (narrow ? 46 : 54) : (narrow ? 34 : 44), side = 30;
+  const plotH = h - padT - padB, rowH = plotH / NR;
+  const half = (w - gap) / 2 - side;
+  const cxL = w/2 - gap/2, cxR = w/2 + gap/2;
+  const xmax = max * 1.04;
+  const step = niceStep(xmax / (narrow ? 2 : 4.5));
+  const sx = v => v / xmax * half;
+  const yOf = (b) => padT + (NR - 1 - b) * rowH;
+  s.geo = {padT, rowH, w, NR};
+
+  ctx.font = FONT; ctx.textBaseline = 'middle';
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.fillStyle = C.muted; ctx.textAlign = 'center';
+  for (let v = step; v <= xmax + 1e-9; v += step) {
+    const dx = sx(v);
+    [cxL - dx, cxR + dx].forEach(x => { ctx.beginPath(); ctx.moveTo(Math.round(x)+.5, padT); ctx.lineTo(Math.round(x)+.5, padT + plotH); ctx.stroke(); });
+    const lab = pct ? nf(v*100 < 1 ? 1 : 0).format(v*100) + '%' : fmtPop(v);
+    ctx.fillText(lab, cxL - dx, h - padB + 15); ctx.fillText(lab, cxR + dx, h - padB + 15);
+  }
+  ctx.fillStyle = C.muted;
+  if (g5) { ctx.font = '11.5px ' + FONT.replace(/^[^ ]+ /, ''); for (let b = 0; b < NR; b++) ctx.fillText(rowLabel(b), w/2, yOf(b) + rowH/2); ctx.font = FONT; }
+  else for (let a = 0; a <= 100; a += 10) ctx.fillText(a === 100 ? '100+' : String(a), w/2, yOf(a) + rowH/2);
+  if (s.hover != null) { ctx.fillStyle = C.hover; ctx.fillRect(6, yOf(s.hover) - 1, w - 12, rowH + 2); }
+  const gapPx = rowH >= 12 ? 2 : rowH >= 4 ? 1 : 0;
+  for (let b = 0; b < NR; b++) {
+    const y = yOf(b);
+    const hm = sx(pct ? M[b] / T : M[b]), hf = sx(pct ? F[b] / T : F[b]);
+    // 100+ is an open-ended group (everyone aged 100 and over), drawn lighter so it doesn't read as one more row like the others
+    ctx.globalAlpha = (b === NR - 1 ? 0.5 : 1) * (s.hover != null && s.hover !== b ? 0.78 : 1);
+    ctx.fillStyle = C.male; ctx.fillRect(cxL - hm, y + gapPx/2, hm, rowH - gapPx);
+    ctx.fillStyle = C.female; ctx.fillRect(cxR, y + gapPx/2, hf, rowH - gapPx);
+  }
+  ctx.globalAlpha = 1;
+  const outline = (Mo, Fo, To, color, dash) => {
+    ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.setLineDash(dash || []);
+    [[binRows(Mo), -1, cxL], [binRows(Fo), 1, cxR]].forEach(([arr, dir, cx]) => {
+      ctx.beginPath();
+      for (let b = 0; b < NR; b++) {
+        const yb = yOf(b) + rowH, yt = yb - rowH;
+        const xx = cx + dir * sx(pct ? arr[b] / To : arr[b]);
+        if (b === 0) ctx.moveTo(xx, yb); else ctx.lineTo(xx, yb);
+        ctx.lineTo(xx, yt);
+      }
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+  };
+  if (V.showBase && i > 0) outline(s.sim.m[0], s.sim.f[0], s.st[0].total, C['ink-2']);
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1;
+  [cxL, cxR].forEach(x => { ctx.beginPath(); ctx.moveTo(Math.round(x)+.5, padT); ctx.lineTo(Math.round(x)+.5, padT+plotH); ctx.stroke(); });
+  const st = s.st[i];
+  ctx.textBaseline = 'alphabetic';
+  ctx.font = FONT_B; const mw = ctx.measureText('Men').width, fw = ctx.measureText('Women').width;
+  ctx.fillStyle = C.ink;
+  ctx.textAlign = 'right'; ctx.fillText('Men', cxL - 4, padT - 9);
+  ctx.textAlign = 'left'; ctx.fillText('Women', cxR + 4, padT - 9);
+  ctx.font = FONT; ctx.fillStyle = C['ink-2'];
+  ctx.textAlign = 'right'; ctx.fillText(fmtPop(st.men), cxL - 4 - mw - 10, padT - 9);
+  ctx.textAlign = 'left'; ctx.fillText(fmtPop(st.women), cxR + 4 + fw + 10, padT - 9);
+}
+function pyrHover(k, ev){
+  const s = SC[k]; if (!s.geo) return;
+  const r = $('pyr' + k).getBoundingClientRect(); const x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const NR = s.geo.NR, b = NR - 1 - Math.floor((y - s.geo.padT) / s.geo.rowH);
+  if (b < 0 || b >= NR) { pyrLeave(k); return; }
+  if (s.hover !== b) { s.hover = b; drawPyramid(k); }
+  const i = V.year - Y0, m = binRows(s.sim.m[i])[b], f = binRows(s.sim.f[i])[b], T = s.st[i].total;
+  const a = rowAge(b), last = b === NR - 1, g5 = V.group === 5;
+  const pct = v => nf(2).format(v / T * 100) + '%';
+  const head = last ? '100 and older' : g5 ? `aged ${a}–${a + 4}` : a + ' ' + plural(a, 'year', 'years', 'years');
+  const born = last ? V.year - 100 + 1 : g5 ? `${V.year - a - 4}–${V.year - a}` : V.year - a;
+  const tip = $('pyrTip' + k);
+  tip.innerHTML = `<div class="t">${head}</div>`+
+    `<div class="r"><span class="k">${last ? 'born before' : 'born in'}</span><span>${born}</span></div>`+
+    `<div class="r"><span class="k"><i class="sw m"></i>men</span><span>${fmtPop(m)} · ${pct(m)}</span></div>`+
+    `<div class="r"><span class="k"><i class="sw f"></i>women</span><span>${fmtPop(f)} · ${pct(f)}</span></div>`+
+    (a >= 20 && m > 0 ? `<div class="r"><span class="k">women per 100 men</span><span>${f0.format(f / m * 100)}</span></div>` : '');
+  placeTip(tip, $('pyrWrap' + k), x, y);
+}
+function pyrLeave(k){ const s = SC[k]; if (s && s.hover != null) { s.hover = null; drawPyramid(k); } const t = $('pyrTip' + k); if (t) t.style.display = 'none'; }
+
+// ----- charts -----
+// Single country: one line per chart. Two countries: one line per country;
+// sizes differ, so population is indexed and births are per 1000.
+function chartDefs(){
+  if (!cmp()) {
+    const s = SC[0];
+    const one = (vals, label) => [{vals, color: () => C.ink, label, css: 'var(--ink)'}];
+    const tot = s.st.map(q => q.total), sup = s.st.map(q => q.support);
+    return [
+      {key:'pop', title:'Population', sub: rangeSub(tot, fmtPop, true), series: one(tot, 'population'), fmt: fmtPop},
+      {key:'births', title:'Births per year', sub: rangeSub(s.sim.births, fmtPop, true), series: one(s.sim.births, 'births'), fmt: fmtPop},
+      {key:'age', title:'Age structure', sub:'share of each age group in the population, %', stack: true},
+      {key:'support', title:'People 20–64 per person 65+', sub: rangeSub(sup, fmtSupport), series: one(sup, '20–64 per person 65+'), fmt: fmtSupport},
+    ];
+  }
+  const ser = (fn) => SC.map((s, k) => ({vals: fn(s), color: () => scColor(k), label: byIso[s.iso].ru, css: scVar(k)}));
+  return [
+    {key:'pop', title:'Population', sub:`${Y0} = 100`, series: ser(s => s.st.map(q => q.total / s.st[0].total * 100)), fmt: v => f0.format(v)},
+    {key:'births', title:'Births per 1,000 people', sub:'per year', series: ser(s => s.sim.births.map((b, i) => b / s.st[i].total * 1000)), fmt: v => f1.format(v)},
+    {key:'old', title:'Share aged 65+', sub:'% of population', series: ser(s => s.st.map(q => q.old * 100)), fmt: v => f1.format(v) + '%'},
+    {key:'support', title:'People 20–64 per person 65+', sub:'', series: ser(s => s.st.map(q => q.support)), fmt: fmtSupport},
+  ];
+}
+function rangeSub(vals, fmt, pct){
+  const d = vals[H] / vals[0] - 1;
+  return `${Y0}: ${fmt(vals[0])} → ${YEND}: ${fmt(vals[H])}` + (pct ? ` (${signed(d * 100, x => f0.format(x))}%)` : '');
+}
+const CH = {};
+function buildCharts(){
+  const defs = chartDefs();
+  $('charts').innerHTML = defs.map(d => `
+    <div class="card">
+      <h2 class="ch-title">${d.title}</h2>
+      <p class="ch-sub" id="sub-${d.key}"></p>
+      <div class="legend" id="lg-${d.key}"></div>
+      <div class="chart-wrap" id="wrap-${d.key}"><canvas id="cv-${d.key}" role="img" aria-label="${esc(d.title)} by year"></canvas><div class="tip" id="tip-${d.key}"></div></div>
+    </div>`).join('');
+  for (const k in CH) delete CH[k];
+  defs.forEach(d => {
+    CH[d.key] = {hover: null};
+    const cv = $('cv-' + d.key);
+    cv.style.cursor = 'pointer';
+    cv.addEventListener('mousemove', e => chartHover(d.key, e));
+    cv.addEventListener('mouseleave', () => { CH[d.key].hover = null; $('tip-' + d.key).style.display = 'none'; drawChart(d.key); });
+    cv.addEventListener('click', e => { const f = CH[d.key].f; if (!f) return; const r = cv.getBoundingClientRect(); const k = Math.round((e.clientX - r.left - f.padL) / f.pw * H); if (k >= 0 && k <= H) { stop(); setYear(Y0 + k); } });
+  });
+}
+function drawCharts(){
+  const defs = chartDefs();
+  defs.forEach(d => {
+    const ch = CH[d.key]; if (!ch) return;
+    ch.def = d;
+    $('sub-' + d.key).textContent = d.sub;
+    $('lg-' + d.key).hidden = !d.stack && d.series.length < 2;   // a single series needs no legend
+    $('lg-' + d.key).innerHTML = d.stack
+      ? ['<span><i class="lg-box" style="background:var(--age1)"></i>0–14</span>','<span><i class="lg-box" style="background:var(--age2)"></i>15–64</span>','<span><i class="lg-box" style="background:var(--age3)"></i>65+</span>'].join('')
+      : d.series.map(s => `<span><i class="lg-line${s.dash ? ' dash' : ''}" style="border-top-color:${s.css}"></i>${esc(s.label)}</span>`).join('');
+    drawChart(d.key);
+  });
+}
+const MCTX = document.createElement('canvas').getContext('2d');
+function textW(labels){ MCTX.font = FONT; return Math.max(0, ...labels.map(t => MCTX.measureText(t).width)); }
+function frame(cv, h, padR, padL){
+  const g = setupCanvas(cv, h);
+  padL = padL || 56;
+  return {...g, padL, padR, padT: 10, padB: 26, pw: g.w - padL - padR, ph: h - 36};
+}
+const xOf = (f, i) => f.padL + i / H * f.pw;
+function xAxis(ctx, f){
+  ctx.font = FONT; ctx.fillStyle = C.muted; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  const every = f.pw < 360 ? 25 : 20;
+  for (let d = 0; d <= H; d += every) ctx.fillText(String(Y0 + d), xOf(f, d), f.h - 7);
+  ctx.strokeStyle = C.axis; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(f.padL, f.padT + f.ph + .5); ctx.lineTo(f.padL + f.pw, f.padT + f.ph + .5); ctx.stroke();
+}
+function vline(ctx, f, i, color, width, dash){
+  const x = Math.round(xOf(f, i)) + .5;
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash || []);
+  ctx.beginPath(); ctx.moveTo(x, f.padT); ctx.lineTo(x, f.padT + f.ph); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawChart(key){
+  const ch = CH[key], d = ch && ch.def; if (!d) return;
+  if (d.stack) return drawStack(key);
+  const all = d.series.flatMap(s => s.vals).filter(isFinite);
+  const mx = Math.max(...all, 0);
+  const step = niceStep(mx / 4), ymax = Math.max(step, Math.ceil(mx / step) * step);
+  const ticks = []; for (let v = step; v <= ymax + 1e-9; v += step) ticks.push(d.fmt(v));
+  const ends = d.series.map(s => d.fmt(s.vals[H]));
+  const cv = $('cv-' + key), f = frame(cv, 250, Math.ceil(textW(ends)) + 14, Math.ceil(textW(ticks)) + 14), {ctx} = f;
+  const yOf = v => f.padT + f.ph - Math.min(v, ymax) / ymax * f.ph;
+  ctx.font = FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let v = 0; v <= ymax + 1e-9; v += step) {
+    const y = Math.round(yOf(v)) + .5;
+    if (v > 0) { ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(f.padL, y); ctx.lineTo(f.padL + f.pw, y); ctx.stroke(); }
+    ctx.fillStyle = C.muted; ctx.fillText(v === 0 ? '0' : d.fmt(v), f.padL - 8, y);
+  }
+  xAxis(ctx, f);
+  const i = V.year - Y0;
+  vline(ctx, f, i, C.muted, 1, [2,3]);
+  if (ch.hover != null && ch.hover !== i) vline(ctx, f, ch.hover, C.axis, 1);
+  // draw dashed reference first, solid series on top
+  [...d.series].reverse().forEach(s => {
+    ctx.strokeStyle = s.color(); ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.setLineDash(s.dash || []);
+    ctx.beginPath(); let started = false;
+    s.vals.forEach((v, k) => { if (!isFinite(v)) { started = false; return; } const x = xOf(f,k), y = yOf(v); started ? ctx.lineTo(x, y) : ctx.moveTo(x, y); started = true; });
+    ctx.stroke(); ctx.setLineDash([]);
+  });
+  // end labels, nudged apart when they collide
+  const lbl = d.series.map(s => ({y: yOf(s.vals[H]), text: d.fmt(s.vals[H]), color: s.dash ? C.muted : s.color()})).sort((a, b) => a.y - b.y);
+  for (let j = 1; j < lbl.length; j++) if (lbl[j].y - lbl[j-1].y < 14) { const m = (lbl[j].y + lbl[j-1].y) / 2; lbl[j-1].y = m - 7; lbl[j].y = m + 7; }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = FONT;
+  lbl.forEach(e => { ctx.fillStyle = e.color; ctx.fillText(e.text, f.padL + f.pw + 6, e.y); });
+  const dot = (k, v, color) => { if (!isFinite(v)) return; ctx.beginPath(); ctx.arc(xOf(f,k), yOf(v), 4.5, 0, Math.PI*2); ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.surface; ctx.stroke(); };
+  d.series.forEach(s => { if (!s.dash) dot(i, s.vals[i], s.color()); });
+  if (ch.hover != null) d.series.forEach(s => dot(ch.hover, s.vals[ch.hover], s.dash ? C.muted : s.color()));
+  ch.f = f;
+}
+function drawStack(key){
+  const ch = CH[key], s = SC[0], cv = $('cv-' + key), f = frame(cv, 250, 16), {ctx} = f;
+  const yOf = v => f.padT + f.ph - v * f.ph;
+  const L = [s.st.map(q => q.young), s.st.map(q => q.young + q.work), s.st.map(() => 1)];
+  const cols = [C.age1, C.age2, C.age3];
+  for (let k = 2; k >= 0; k--) {
+    ctx.beginPath();
+    L[k].forEach((v, j) => j ? ctx.lineTo(xOf(f,j), yOf(v)) : ctx.moveTo(xOf(f,j), yOf(v)));
+    ctx.lineTo(xOf(f,H), yOf(0)); ctx.lineTo(xOf(f,0), yOf(0)); ctx.closePath();
+    ctx.fillStyle = cols[k]; ctx.fill();
+  }
+  ctx.strokeStyle = C.surface; ctx.lineWidth = 2;
+  for (let k = 0; k < 2; k++) { ctx.beginPath(); L[k].forEach((v, j) => j ? ctx.lineTo(xOf(f,j), yOf(v)) : ctx.moveTo(xOf(f,j), yOf(v))); ctx.stroke(); }
+  ctx.font = FONT; ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.muted;
+  for (let v = 0; v <= 1.0001; v += 0.25) ctx.fillText(f0.format(v*100) + '%', f.padL - 8, yOf(v));
+  xAxis(ctx, f);
+  const i = V.year - Y0;
+  vline(ctx, f, i, C.surface, 4); vline(ctx, f, i, C.ink, 1.5);
+  if (ch.hover != null && ch.hover !== i) vline(ctx, f, ch.hover, C.surface, 2);
+  const st = s.st[i]; ctx.font = '600 12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+  const bands = [[0, st.young, '#0b0b0b'], [st.young, st.young + st.work, '#ffffff'], [st.young + st.work, 1, '#ffffff']];
+  const lx = xOf(f, i), leftSide = i > H * 0.75;
+  ctx.textAlign = leftSide ? 'right' : 'left';
+  bands.forEach(([a, b, col]) => { if ((b - a) * f.ph < 16) return; ctx.fillStyle = col; ctx.fillText(fmtPct(b - a, 0), lx + (leftSide ? -6 : 6), yOf((a + b) / 2)); });
+  ch.f = f;
+}
+function chartHover(key, ev){
+  const ch = CH[key], f = ch.f, d = ch.def; if (!f || !d) return;
+  const r = $('cv-' + key).getBoundingClientRect(); const x = ev.clientX - r.left, y = ev.clientY - r.top;
+  const k = Math.round((x - f.padL) / f.pw * H);
+  if (k < 0 || k > H) { ch.hover = null; $('tip-' + key).style.display = 'none'; drawChart(key); return; }
+  if (ch.hover !== k) { ch.hover = k; drawChart(key); }
+  const tip = $('tip-' + key);
+  if (d.stack) {
+    const st = SC[0].st[k];
+    tip.innerHTML = `<div class="t">${Y0 + k}</div>` + [['age3','65+',st.old],['age2','15–64',st.work],['age1','0–14',st.young]].map(([c, l, v]) => `<div class="r"><span class="k"><i class="sw" style="background:var(--${c})"></i>${l}</span><span>${fmtPct(v)}</span></div>`).join('');
+  } else {
+    tip.innerHTML = `<div class="t">${Y0 + k}</div>` + d.series.map(s => `<div class="r"><span class="k"><i class="lg-line${s.dash ? ' dash' : ''}" style="border-top-color:${s.css}"></i>${esc(s.label)}</span><span>${d.fmt(s.vals[k])}</span></div>`).join('');
+  }
+  placeTip(tip, $('wrap-' + key), x, y);
+}
+
+function renderTable(){
+  $('tbl').innerHTML = SC.map((s, k) => {
+    const rows = [];
+    for (let i = 0; i <= H; i += 10) {
+      const st = s.st[i], r = s.sim;
+      rows.push(`<tr><td>${Y0 + i}</td><td>${fmtPop(st.total)}</td><td>${f1.format(st.median)}</td><td>${fmtPct(st.young)}</td><td>${fmtPct(st.old)}</td><td>${fmtSupport(st.support)}</td><td>${fmtPop(r.births[i])}</td><td>${fmtPop(r.deaths[i])}</td><td>${f2.format(r.tfr[i])}</td><td>${f1.format(r.e0m[i])} / ${f1.format(r.e0f[i])}</td><td>${fmtPop(r.mig[i])}</td></tr>`);
+    }
+    return `<div class="tbl-block">${cmp() ? `<h3><i class="dot" style="background:${scVar(k)}"></i>${esc(byIso[s.iso].ru)}</h3>` : ''}<div class="tbl-scroll"><table><thead><tr><th>Year</th><th>Population</th><th>Median age</th><th>0–14</th><th>65+</th><th>20–64 per 65+</th><th>Births</th><th>Deaths</th><th>TFR</th><th>Life exp. m / f</th><th>Migration</th></tr></thead><tbody>${rows.join('')}</tbody></table></div></div>`;
+  }).join('');
+}
+
+// ---------- URL hash (scenario A: c, tfr…; scenario B: bc, btfr…) ----------
+const KEYS = [['tfr',2],['e0m',1],['e0f',1],['mig',0],['years',0],['mab',1],['srb',1]];
+let hashTimer = 0;
+function writeHashSoon(){ clearTimeout(hashTimer); hashTimer = setTimeout(writeHash, 400); }
+function writeHash(){
+  if (window.NO_HASH) return;
+  const q = new URLSearchParams();
+  SC.forEach((s, k) => {
+    const pre = k ? 'b' : '', d = defaults(byIso[s.iso]);
+    q.set(pre + 'c', s.iso);
+    KEYS.forEach(([key, n]) => { if (Math.abs(s.p[key] - d[key]) > 1e-9) q.set(pre + key, (+s.p[key]).toFixed(n)); });
+  });
+  if (V.year !== Y0) q.set('y', V.year);
+  if (V.group === 5) q.set('g', 5);
+  try { history.replaceState(null, '', '#' + q.toString()); } catch(e){}
+}
+function readHash(){
+  if (window.NO_HASH) { $('share').hidden = true; SC.push(newScen('RUS')); return; }
+  const q = new URLSearchParams(location.hash.slice(1));
+  const y = +q.get('y'); if (y >= Y0 && y <= YEND) { V.year = Math.round(y); ys.value = V.year; }
+  if (q.get('g') === '5') { V.group = 5; $('grp1').setAttribute('aria-pressed', false); $('grp5').setAttribute('aria-pressed', true); }
+  ['', 'b'].forEach(pre => {
+    const iso = q.get(pre + 'c');
+    if (pre && !(iso && byIso[iso])) return;
+    const s = newScen(iso && byIso[iso] ? iso : 'RUS');
+    KEYS.forEach(([key]) => { const v = q.get(pre + key); if (v != null && v !== '' && isFinite(+v)) s.p[key] = +v; });
+    SC.push(s);
+  });
+}
+
+// ---------- boot ----------
+readColors();
+readHash();
+SC.forEach(s => computeScen(s, true));
+buildLayout();
+syncControls();
+renderAll();
+let rzT = 0;
+window.addEventListener('resize', () => { clearTimeout(rzT); rzT = setTimeout(renderAll, 80); });
+const onTheme = () => { readColors(); renderAll(); };
+const mq = window.matchMedia('(prefers-color-scheme: dark)');
+(mq.addEventListener ? mq.addEventListener('change', onTheme) : mq.addListener(onTheme));
+new MutationObserver(onTheme).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input,select,textarea')) return;
+  if (e.code === 'Space' && !e.target.matches('button')) { e.preventDefault(); V.playing ? stop() : play(); }
+  if (e.key === 'ArrowRight') { stop(); setYear(Math.min(YEND, V.year + 1)); }
+  if (e.key === 'ArrowLeft') { stop(); setYear(Math.max(Y0, V.year - 1)); }
+});
+})();
+</script>
+</body>
+</html>
+<script async src="/.netlify/scripts/hud?variant=public" data-nf-variant="public" data-netlify-site-id="46126427-35f9-4b82-9bbc-42c947b3f335" data-app-host="app.netlify.com" data-account-tier="free"></script>
