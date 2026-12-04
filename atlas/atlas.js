@@ -3,8 +3,8 @@
    optional regions inside countries (data/sub/<ISO3>.json). */
 const $=id=>document.getElementById(id);
 const Y0=1950,Y1=2100,NOW=2026,BASE=2024;
-const S={year:NOW,loc:null,region:null,view:'map',scn:false,tfrT:null,tfrY:2050,mig:1,pyrMode:'n',pyrCmp:'un'};
-let SUM,TOPO,SUBIDX={},features=[],byId={},locCache={},subCache={},playing=null;
+const S={year:NOW,loc:null,region:null,county:null,view:'map',scn:false,tfrT:null,tfrY:2050,mig:1,pyrMode:'n',pyrCmp:'un'};
+let SUM,TOPO,SUBIDX={},TJIDX={},features=[],byId={},locCache={},subCache={},playing=null;
 const fmtPop=k=>k==null?'–':k>=1e6?(k/1e6).toFixed(2)+' bn':k>=1e3?(k/1e3).toFixed(k>=1e4?0:1)+' m':Math.round(k)+' k';
 const fmt2=v=>v==null?'–':v.toFixed(2);
 const color=d3.scaleDiverging(t=>d3.interpolateRdYlBu(t)).domain([0.8,2.1,6]).clamp(true);
@@ -13,12 +13,12 @@ const color=d3.scaleDiverging(t=>d3.interpolateRdYlBu(t)).domain([0.8,2.1,6]).cl
 function readHash(){
   const p=new URLSearchParams(location.hash.slice(1));
   S.year=Math.max(Y0,Math.min(Y1,+p.get('yr')||NOW));
-  S.loc=p.get('loc')||null;S.region=p.get('reg')||null;
+  S.loc=p.get('loc')||null;S.region=p.get('reg')||null;S.county=p.get('cty')||null;
   S.view=['map','table','about'].includes(p.get('view'))?p.get('view'):'map';
   S.scn=p.get('scn')==='1';S.tfrT=p.has('tfr')?+p.get('tfr'):null;S.tfrY=+p.get('ty')||2050;S.mig=p.has('mig')?+p.get('mig'):1;
 }
 function writeHash(){
-  const p=new URLSearchParams();if(S.loc)p.set('loc',S.loc);if(S.region)p.set('reg',S.region);p.set('yr',S.year);
+  const p=new URLSearchParams();if(S.loc)p.set('loc',S.loc);if(S.region)p.set('reg',S.region);if(S.county)p.set('cty',S.county);p.set('yr',S.year);
   if(S.view!=='map')p.set('view',S.view);
   if(S.scn){p.set('scn','1');if(S.tfrT!=null)p.set('tfr',S.tfrT);p.set('ty',S.tfrY);p.set('mig',S.mig);}
   const h='#'+p.toString();if(location.hash!==h)history.replaceState(null,'',h);
@@ -29,16 +29,32 @@ window.addEventListener('hashchange',()=>{readHash();syncAll();});
 const tfrOf=(code,y)=>{const l=SUM.loc[code];return l?l.tfr[y-Y0]:null};
 const popOf=(code,y)=>{const l=SUM.loc[code];return l?l.pop[y-Y0]:null};
 async function loadLoc(code){return locCache[code]||(locCache[code]=fetch('atlas/data/loc/'+code+'.json').then(r=>r.json()));}
-async function loadSub(iso){if(!SUBIDX[iso])return null;return subCache[iso]||(subCache[iso]=fetch('atlas/data/sub/'+iso+'.json').then(r=>r.ok?r.json():null).catch(()=>null));}
+const getJSON=u=>fetch(u).then(r=>r.ok?r.json():null).catch(()=>null);
+async function loadRaw(key,url){return subCache[key]||(subCache[key]=getJSON(url));}
+/* regional data copied from tfr.theojaffee.net (personal use): {level,epochs:[{years,sources,topo:{objects:{units}}}]} */
+function pickEpoch(raw,y){let best=0,bd=1e9;raw.epochs.forEach((e,i)=>{const lo=Math.min(...e.years),hi=Math.max(...e.years),d=y<lo?lo-y:y>hi?y-hi:0;if(d<bd||(d===bd&&hi>Math.max(...raw.epochs[best].years))){bd=d;best=i}});return best}
+function fromTJ(raw,y,children){
+  const ei=pickEpoch(raw,y),e=raw.epochs[ei],units=e.topo.objects.units,regions={},sources={};
+  for(const [yr,src] of Object.entries(e.sources||{}))sources[yr]=src;
+  for(const g of units.geometries){const pr=g.properties;if(!pr||!pr.c)continue;
+    const tfr={},src={};for(const [yr,v] of Object.entries(pr.s||{})){if(v!=null){tfr[yr]=+(+v).toFixed(3);src[yr]=sources[yr]?yr:null}}
+    regions[pr.c]={n:pr.n,tfr,src};g.properties={id:pr.c};}
+  return{level:raw.level,n:Object.keys(regions).length,sources,regions,topo:{...e.topo,objects:{regions:units}},epoch:ei,tj:true,children};
+}
+async function loadSub(iso,y){
+  if(TJIDX[iso]){const raw=await loadRaw('tj:'+iso,'atlas/data/tj/'+iso+'.json');if(raw)return fromTJ(structuredClone(raw),y,TJIDX[iso].children||null);}
+  if(!SUBIDX[iso])return null;return loadRaw(iso,'atlas/data/sub/'+iso+'.json');
+}
+async function loadChild(iso,code,y){const raw=await loadRaw('tj:'+iso+'/'+code,'atlas/data/tj/'+iso+'/'+code+'.json');return raw?fromTJ(structuredClone(raw),y,null):null;}
 
 /* ---------- map ---------- */
-const svg=d3.select('#map'),g=svg.append('g'),gC=g.append('g'),gR=g.append('g');
+const svg=d3.select('#map'),g=svg.append('g'),gC=g.append('g'),gR=g.append('g'),gR2=g.append('g');
 const proj=d3.geoNaturalEarth1(),path=d3.geoPath(proj);
 const zoom=d3.zoom().scaleExtent([1,60]).on('zoom',e=>{g.attr('transform',e.transform);});
-svg.call(zoom).on('click',e=>{if(e.target===svg.node()){if(S.region){S.region=null}else{S.loc=null}syncAll(true);}});
+svg.call(zoom).on('click',e=>{if(e.target===svg.node()){if(S.county)S.county=null;else if(S.region)S.region=null;else S.loc=null;syncAll(true);}});
 $('zin').onclick=()=>svg.transition().call(zoom.scaleBy,1.6);$('zout').onclick=()=>svg.transition().call(zoom.scaleBy,1/1.6);
 function size(){const r=$('map-wrap').getBoundingClientRect();svg.attr('viewBox',`0 0 ${r.width} ${r.height}`);
-  proj.fitExtent([[8,8],[r.width-8,r.height-8]],{type:'Sphere'});gC.selectAll('path').attr('d',path);gR.selectAll('path').attr('d',path);}
+  proj.fitExtent([[8,8],[r.width-8,r.height-8]],{type:'Sphere'});gC.selectAll('path').attr('d',path);gR.selectAll('path').attr('d',path);gR2.selectAll('path').attr('d',path);}
 window.addEventListener('resize',()=>{size();});
 const tip=$('tip');
 function showTip(e,html){tip.innerHTML=html;tip.hidden=false;const r=$('map-wrap').getBoundingClientRect();
@@ -50,7 +66,7 @@ function drawMap(){
   gC.selectAll('path').data(features).join('path').attr('class','c')
     .on('mousemove',(e,f)=>{const t=f.code&&tfrOf(f.code,S.year);showTip(e,`<b>${SUM.loc[f.code]?.n||f.properties.name}</b>${t!=null?'TFR '+fmt2(t)+' · '+fmtPop(popOf(f.code,S.year))+'<br><span class="muted">UN WPP 2024 '+(S.year>2023?'projection':'estimate')+'</span>':'no data'}`);})
     .on('mouseleave',hideTip)
-    .on('click',(e,f)=>{e.stopPropagation();if(!SUM.loc[f.code])return;S.loc=f.code;S.region=null;syncAll(true);});
+    .on('click',(e,f)=>{e.stopPropagation();if(!SUM.loc[f.code])return;S.loc=f.code;S.region=null;S.county=null;syncAll(true);});
   size();paint();
 }
 function paint(){
@@ -69,30 +85,48 @@ function regionValue(r,y){
   const c0=tfrOf(S.loc,near),c1=tfrOf(S.loc,y);
   return{v:c0&&c1?r.tfr[near]*c1/c0:r.tfr[near],y:near,exact:false};
 }
-function paintRegions(){
-  gR.selectAll('path').data(SUBFEAT,f=>f.properties.id).join('path').attr('class','c').attr('d',path)
-    .attr('fill',f=>{const v=regionValue(f.properties.r,S.year);return v?color(v.v):null})
-    .classed('nodata',f=>!regionValue(f.properties.r,S.year))
-    .classed('sel',f=>f.properties.id===S.region)
-    .on('mousemove',(e,f)=>{const v=regionValue(f.properties.r,S.year);showTip(e,`<b>${f.properties.r.n}</b>${v?'TFR '+fmt2(v.v)+(v.exact?'':' <span class="muted">(scaled from '+v.y+')</span>'):'no data'}<br><span class="muted">${srcOf(f.properties.r,v?.y)?.source||''}</span>`);})
+function paintLayer(layer,feats,sub,selId,onClick){
+  const srcOf=(r,y)=>{if(!r.src)return null;if(y!=null&&r.src[y])return sub.sources[r.src[y]];const k=Object.keys(r.src).filter(k=>r.src[k]).pop();return k?sub.sources[r.src[k]]:null};
+  layer.selectAll('path').data(feats,f=>f.properties.id).join('path').attr('class','c').attr('d',path)
+    .attr('fill',f=>{const v=f.properties.r&&regionValue(f.properties.r,S.year);return v?color(v.v):null})
+    .classed('nodata',f=>!(f.properties.r&&regionValue(f.properties.r,S.year)))
+    .classed('sel',f=>f.properties.id===selId)
+    .style('opacity',f=>layer===gR&&SUB2&&f.properties.id===S.region?0:null)
+    .on('mousemove',(e,f)=>{const r=f.properties.r;if(!r)return;const v=regionValue(r,S.year);showTip(e,`<b>${r.n}</b>${v?'TFR '+fmt2(v.v)+(v.exact?'':' <span class="muted">(scaled from '+v.y+')</span>'):'no data'}<br><span class="muted">${srcOf(r,v?.y)?.source||''}</span>`);})
     .on('mouseleave',hideTip)
-    .on('click',(e,f)=>{e.stopPropagation();S.region=f.properties.id;syncAll();});
+    .on('click',(e,f)=>{e.stopPropagation();if(f.properties.r)onClick(f.properties.id);});
 }
-const srcOf=(r,y)=>{if(!r.src)return null;if(y!=null&&r.src[y])return SUB.sources[r.src[y]];const k=Object.keys(r.src).pop();return k?SUB.sources[r.src[k]]:null};
+function paintRegions(){
+  paintLayer(gR,SUBFEAT,SUB,S.region,id=>{S.region=id;S.county=null;syncAll(true);});
+  paintLayer(gR2,SUB2FEAT,SUB2,S.county,id=>{S.county=id;syncAll();});
+}
+const srcOfIn=(sub,r,y)=>{if(!sub||!r.src)return null;if(y!=null&&r.src[y])return sub.sources[r.src[y]];const k=Object.keys(r.src).filter(k=>r.src[k]).pop();return k?sub.sources[r.src[k]]:null};
+const feats=sub=>{const f=topojson.feature(sub.topo,sub.topo.objects.regions).features;f.forEach(x=>x.properties.r=sub.regions[x.properties.id]);return f};
+let SUB2=null,SUB2FEAT=[],focusKey='';
 async function focus(fit){
   const f=S.loc&&byId[S.loc];
-  SUB=null;SUBFEAT=[];
   const iso=S.loc&&SUM.loc[S.loc]?.iso;
-  if(iso&&SUBIDX[iso]){SUB=await loadSub(iso);if(SUB){SUBFEAT=topojson.feature(SUB.topo,SUB.topo.objects.regions).features;SUBFEAT.forEach(x=>x.properties.r=SUB.regions[x.properties.id]);}}
+  SUB=null;SUBFEAT=[];SUB2=null;SUB2FEAT=[];
+  if(iso&&(SUBIDX[iso]||TJIDX[iso])){SUB=await loadSub(iso,S.year);if(SUB)SUBFEAT=feats(SUB);}
+  if(SUB&&S.region&&SUB.children&&SUB.regions[S.region]){SUB2=await loadChild(iso,S.region,S.year);if(SUB2)SUB2FEAT=feats(SUB2);}
+  focusKey=[S.loc,S.region,SUB?.epoch,SUB2?.epoch].join('|');
   gC.selectAll('path').style('opacity',x=>S.loc&&SUB&&x.code===S.loc?0:null);
   paint();
   if(!fit)return;
   const r=$('map-wrap').getBoundingClientRect();
-  if(f){const target=SUB?{type:'FeatureCollection',features:SUBFEAT}:f;const [[x0,y0],[x1,y1]]=path.bounds(target);
-    const k=Math.min(40,0.85/Math.max((x1-x0)/r.width,(y1-y0)/r.height));
+  const sel=SUB2?{type:'FeatureCollection',features:SUB2FEAT}:SUB?{type:'FeatureCollection',features:SUBFEAT}:f;
+  if(f){const [[x0,y0],[x1,y1]]=path.bounds(sel);
+    const k=Math.min(200,0.85/Math.max((x1-x0)/r.width,(y1-y0)/r.height));
     svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity.translate(r.width/2,r.height/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));}
   else svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity);
 }
+/* boundaries change over time (e.g. survey regions): reload when the year moves to another epoch */
+let epochT=null;
+function refreshEpoch(){clearTimeout(epochT);epochT=setTimeout(async()=>{
+  const iso=S.loc&&SUM.loc[S.loc]?.iso;if(!iso||!TJIDX[iso])return;
+  const raw=await loadRaw('tj:'+iso,'atlas/data/tj/'+iso+'.json');if(!raw)return;
+  if(SUB&&SUB.tj&&pickEpoch(raw,S.year)!==SUB.epoch){await focus(false);renderPanel();}
+},150);}
 function legend(){
   const w=Math.min(300,$('map-wrap').clientWidth-48),s=d3.create('svg').attr('width',w).attr('height',34);
   const id='lg',gr=s.append('defs').append('linearGradient').attr('id',id);
@@ -160,7 +194,8 @@ async function renderPanel(){
   const P=$('panel');
   if(!S.loc){renderWorldPanel(P);return}
   const code=S.loc,L=SUM.loc[code];
-  if(S.region&&SUB&&SUB.regions[S.region]){renderRegionPanel(P,code,SUB.regions[S.region]);return}
+  if(S.county&&SUB2&&SUB2.regions[S.county]){renderRegionPanel(P,code,SUB2.regions[S.county],SUB2,SUB.regions[S.region]);return}
+  if(S.region&&SUB&&SUB.regions[S.region]){renderRegionPanel(P,code,SUB.regions[S.region],SUB,null);return}
   P.innerHTML=`<h2>${L.n}</h2><p class="sub">${S.year} · UN WPP 2024 ${S.year>2023?'projection':'estimate'}${SUB?` · ${SUB.n} ${SUB.level}s on the map`:''}</p><div class="loading" style="position:static;padding:30px">Loading…</div>`;
   const loc=await loadLoc(code);if(S.loc!==code)return;
   const un=runProjection(code,loc,false),cu=S.scn?runProjection(code,loc,true):null;
@@ -211,15 +246,15 @@ async function renderPanel(){
   const bindRange=(id,key)=>{const el=$(id);if(!el)return;el.oninput=()=>{el.nextElementSibling.textContent=key==='tfrT'?(+el.value).toFixed(2):el.value};el.onchange=()=>{S[key]=+el.value;syncAll();};};
   bindRange('tfrT','tfrT');bindRange('tfrY','tfrY');
 }
-function renderRegionPanel(P,code,r){
-  const L=SUM.loc[code],v=regionValue(r,S.year),src=srcOf(r,v?.y);
+function renderRegionPanel(P,code,r,sub,parent){
+  const L=SUM.loc[code],v=regionValue(r,S.year),src=srcOfIn(sub,r,v?.y),SUB=sub;
   const ys=Object.keys(r.tfr).map(Number).sort((a,b)=>a-b);
-  P.innerHTML=`<h2>${r.n}</h2><p class="sub">${SUB.level} of ${L.n} · <a href="#" id="back">back to ${L.n}</a></p>
+  P.innerHTML=`<h2>${r.n}</h2><p class="sub">${SUB.level} of ${parent?parent.n:L.n} · <a href="#" id="back">back to ${parent?parent.n:L.n}</a></p>
     <div class="kpis"><div class="kpi"><b>${v?fmt2(v.v):'–'}</b><span>TFR ${v&&!v.exact?'(scaled from '+v.y+')':S.year}</span></div><div class="kpi"><b>${fmt2(tfrOf(code,S.year))}</b><span>${L.n} (UN)</span></div><div class="kpi"><b>${ys.length?ys[0]+'–'+ys[ys.length-1]:'–'}</b><span>years with data</span></div></div>
     <div class="blk"><h3>Fertility rate</h3><div id="c-rt"></div><div class="keyline"><span><i style="color:#f59e0b"></i>${r.n}</span><span><i style="color:var(--accent)"></i>${L.n} (UN)</span></div></div>
     <div class="blk"><h3>Data by year</h3><table style="font-size:12.5px"><tbody>${ys.slice().reverse().map(y=>{const s=SUB.sources[r.src?.[y]];return `<tr><td>${y}</td><td class="num">${fmt2(r.tfr[y])}</td><td>${s?(s.url?`<a href="${s.url}" target="_blank" rel="noopener">${s.source}</a>`:s.source):''}</td></tr>`}).join('')}</tbody></table></div>
-    <p class="src">${src?'Latest source: '+src.source:''} When the selected year has no figure, the map uses the nearest year with data, scaled by the change in the national rate.</p>`;
-  $('back').onclick=e=>{e.preventDefault();S.region=null;syncAll();};
+    <p class="src">${sub.tj?'Regional figures compiled by <a href="https://tfr.theojaffee.net/" target="_blank" rel="noopener">Theo Jaffee (TFR Atlas)</a>. ':''}${src?'Latest source: '+src.source+'.':''} When the selected year has no figure, the map uses the nearest year with data, scaled by the change in the national rate.</p>`;
+  $('back').onclick=e=>{e.preventDefault();if(S.county)S.county=null;else S.region=null;syncAll(true);};
   lineChart($('c-rt'),[{pts:d3.range(Y0,Y1+1).map(y=>[y,tfrOf(code,y)]),w:1.4},{pts:ys.map(y=>[y,r.tfr[y]]),color:'#f59e0b',dots:1}],{marks:[2.1]});
 }
 function renderWorldPanel(P){
@@ -247,43 +282,46 @@ function renderTable(){
   document.querySelector('#table tbody').innerHTML=rows.map(r=>`<tr data-k="${r.k}"><td><span class="asw" style="background:${color(r.tfr)}"></span>${r.n}</td><td class="num">${fmt2(r.tfr)}</td><td class="num">${fmtPop(r.pop)}</td><td class="num">${r.d==null?'–':d3.format('+.2f')(r.d)}</td></tr>`).join('');
 }
 document.querySelectorAll('#table th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;sortDir=k===sortK?-sortDir:(k==='n'?1:-1);sortK=k;renderTable();});
-document.querySelector('#table tbody').onclick=e=>{const tr=e.target.closest('tr');if(!tr)return;S.loc=tr.dataset.k;S.region=null;S.view='map';syncAll(true);};
+document.querySelector('#table tbody').onclick=e=>{const tr=e.target.closest('tr');if(!tr)return;S.loc=tr.dataset.k;S.region=null;S.county=null;S.view='map';syncAll(true);};
 $('filter').oninput=renderTable;
 
 /* ---------- timeline & tabs ---------- */
-$('year').oninput=e=>{S.year=+e.target.value;$('year-label').textContent=S.year;paint();schedulePanel();writeHash();if(S.view==='table')renderTable();};
+$('year').oninput=e=>{S.year=+e.target.value;$('year-label').textContent=S.year;paint();refreshEpoch();schedulePanel();writeHash();if(S.view==='table')renderTable();};
 let pT=null;const schedulePanel=()=>{clearTimeout(pT);pT=setTimeout(renderPanel,60)};
 $('play').onclick=()=>{if(playing){clearInterval(playing);playing=null;$('play').textContent='▶';return}
   if(S.year>=Y1)S.year=Y0;$('play').textContent='❚❚';
-  playing=setInterval(()=>{if(S.year>=Y1){$('play').click();return}S.year++;$('year').value=S.year;$('year-label').textContent=S.year;paint();schedulePanel();writeHash();},120);};
+  playing=setInterval(()=>{if(S.year>=Y1){$('play').click();return}S.year++;$('year').value=S.year;$('year-label').textContent=S.year;paint();refreshEpoch();schedulePanel();writeHash();},120);};
 document.querySelectorAll('.vtabs button').forEach(b=>b.onclick=()=>{S.view=b.dataset.view;syncAll();});
 document.addEventListener('keydown',e=>{if(e.target.matches('input'))return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){S.year=Math.max(Y0,Math.min(Y1,S.year+(e.key==='ArrowRight'?1:-1)));syncAll();}});
 
 /* theme from the parent shell, if any */
 try{const t=localStorage.getItem('tfr-base-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}
 
-let lastLoc;
+let lastLoc,lastReg;
 async function syncAll(fit){
   $('year').value=S.year;$('year-label').textContent=S.year;
   document.querySelectorAll('.vtabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===S.view));
   ['map','table','about'].forEach(v=>$('view-'+v).hidden=v!==S.view);
   if(S.view==='table')renderTable();
   if(S.view==='map'){
-    if(S.loc!==lastLoc){lastLoc=S.loc;projCache.clear();if(!S.scn)S.tfrT=null;await focus(fit!==false);}else paint();
+    if(S.loc!==lastLoc){lastLoc=S.loc;lastReg=S.region;projCache.clear();if(!S.scn)S.tfrT=null;await focus(fit!==false);}
+    else if(SUB?.children&&S.region!==lastReg){lastReg=S.region;await focus(fit!==false);}else paint();
     crumbs();renderPanel();
   }
   writeHash();
 }
 function crumbs(){
-  const c=$('crumbs');const parts=[['World',()=>{S.loc=null;S.region=null;syncAll(true)}]];
-  if(S.loc)parts.push([SUM.loc[S.loc].n,()=>{S.region=null;syncAll(true)}]);
-  if(S.region&&SUB?.regions[S.region])parts.push([SUB.regions[S.region].n,()=>{}]);
+  const c=$('crumbs');const parts=[['World',()=>{S.loc=null;S.region=null;S.county=null;syncAll(true)}]];
+  if(S.loc)parts.push([SUM.loc[S.loc].n,()=>{S.region=null;S.county=null;syncAll(true)}]);
+  if(S.region&&SUB?.regions[S.region])parts.push([SUB.regions[S.region].n,()=>{S.county=null;syncAll(true)}]);
+  if(S.county&&SUB2?.regions[S.county])parts.push([SUB2.regions[S.county].n,()=>{}]);
   c.replaceChildren(...parts.map(([t,f])=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;return b}));
 }
 
 (async()=>{
   readHash();
   [SUM,TOPO,SUBIDX]=await Promise.all([fetch('atlas/data/summary.json').then(r=>r.json()),fetch('atlas/data/countries-50m.json').then(r=>r.json()),fetch('atlas/data/sub/index.json').then(r=>r.ok?r.json():{}).catch(()=>({}))]);
+  TJIDX=(await getJSON('atlas/data/tj/index.json'))||{};
   $('loading').remove();drawMap();legend();window.addEventListener('resize',legend);
   lastLoc=undefined;syncAll(true);
 })();

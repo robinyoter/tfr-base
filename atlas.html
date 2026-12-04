@@ -54,14 +54,14 @@
       <p>The <b>total fertility rate</b> (TFR) is the average number of children a woman would have over her life at the birth rates of a given year. About 2.1 keeps a population stable without migration.</p>
       <h2>Data</h2>
       <p>Countries: <a href="https://population.un.org/wpp/" target="_blank" rel="noopener">UN World Population Prospects 2024</a> (estimates to 2023, medium-variant projections 2024–2100), read from the UN Population Division's <a href="https://github.com/PPgp/wpp2024" target="_blank" rel="noopener">wpp2024</a> package: fertility, population by single age and sex, mortality rates, fertility age pattern, and net migration by age.</p>
-      <p>Regions inside countries are added from official open sources (Eurostat NUTS 3, DHS Program, national statistics offices). Each region shows its source and year.</p>
+      <p>Regions inside countries: figures compiled by <a href="https://theojaffee.net/" target="_blank" rel="noopener">Theo Jaffee</a> for his <a href="https://tfr.theojaffee.net/" target="_blank" rel="noopener">TFR Atlas</a> (national statistics offices, Eurostat, DHS, MICS, census reports), shown with the original source of each value. Where his data is not loaded, regions come from Eurostat NUTS 3 and the DHS Program API directly.</p>
       <p>Borders: <a href="https://github.com/topojson/world-atlas" target="_blank" rel="noopener">world-atlas</a> (Natural Earth, public domain). Borders shown are not an endorsement of any claim.</p>
       <h2>Projection model</h2>
       <p>A cohort-component model runs in your browser: ages 0–100+, men and women, one-year steps from mid-2024 to 2100. Mortality follows the UN path (interpolated between 2024, 2030, 2040, 2050, 2060, 2075 and 2100), births use the UN age pattern of fertility, and net migration uses the UN numbers by age and sex, scaled by the migration setting.</p>
       <p>With the UN fertility path it reproduces the UN medium variant to within about 1% in 2100 for most countries (median error 0.7%); very small territories can be off by more.</p>
       <h2>Caveats</h2>
       <ul><li>Projections are scenarios, not forecasts.</li><li>Migration does not react to population size.</li><li>Recent years are UN estimates and can differ from the latest national birth statistics.</li></ul>
-      <p class="muted">Inspired by <a href="https://tfr.theojaffee.net/" target="_blank" rel="noopener">TFR Atlas by Theo Jaffee</a>. This is an independent implementation: no code or data from that site is used.</p>
+      <p class="muted">Inspired by <a href="https://tfr.theojaffee.net/" target="_blank" rel="noopener">TFR Atlas by Theo Jaffee</a>. The regional figures come from his site, with credit; the map, charts and projection model here are an independent implementation and use none of his code.</p>
     </article>
   </section>
 </main>

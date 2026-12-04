@@ -1,9 +1,7 @@
-# Personal use only: copies the regional TFR data shown on tfr.theojaffee.net (by Theo Jaffee)
-# into atlas/data/tj/ of this PRIVATE repo, then commits and pushes it.
+# Copies the regional TFR figures shown on tfr.theojaffee.net (compiled by Theo Jaffee, credited on the site)
+# into atlas/data/tj/, then commits and pushes them. No code from that site is copied.
 # Run from the repo folder:  powershell -ExecutionPolicy Bypass -File tools\fetch_tj.ps1
 $ErrorActionPreference = 'Stop'
-$vis = gh repo view robinyoter/tfr-base --json visibility -q .visibility
-if ($vis -ne 'PRIVATE') { Write-Host "Repo is $vis. Make it private first: https://github.com/robinyoter/tfr-base/settings"; exit 1 }
 git pull --ff-only
 $base = 'https://tfr.theojaffee.net/data/sub/'
 $out = Join-Path (Get-Location) 'atlas\data\tj'
@@ -30,5 +28,5 @@ foreach ($p in $index.PSObject.Properties) {
 }
 Write-Host "$n countries downloaded"
 git add atlas/data/tj
-git commit -m "Add regional TFR data from tfr.theojaffee.net (personal use, credit Theo Jaffee)"
+git commit -m "Add regional TFR data from tfr.theojaffee.net (compiled by Theo Jaffee, tfr.theojaffee.net)"
 git push
