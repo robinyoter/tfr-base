@@ -36,9 +36,9 @@ function pickEpoch(raw,y){let best=0,bd=1e9;raw.epochs.forEach((e,i)=>{const lo=
 function fromTJ(raw,y,children){
   const ei=pickEpoch(raw,y),e=raw.epochs[ei],units=e.topo.objects.units,regions={},sources={};
   for(const [yr,src] of Object.entries(e.sources||{}))sources[yr]=src;
-  for(const g of units.geometries){const pr=g.properties;if(!pr||!pr.c)continue;
+  units.geometries.forEach((g,gi)=>{const pr=g.properties;if(!pr)return;const id=pr.c||('u'+gi+'-'+(pr.n||''));
     const tfr={},src={};for(const [yr,v] of Object.entries(pr.s||{})){if(v!=null){tfr[yr]=+(+v).toFixed(3);src[yr]=sources[yr]?yr:null}}
-    regions[pr.c]={n:pr.n,tfr,src};g.properties={id:pr.c};}
+    regions[id]={n:pr.n,tfr,src,code:pr.c||null};g.properties={id};});
   return{level:raw.level,n:Object.keys(regions).length,sources,regions,topo:{...e.topo,objects:{regions:units}},epoch:ei,tj:true,children};
 }
 async function loadSub(iso,y){
@@ -101,8 +101,12 @@ function paintRegions(){
   paintLayer(gR2,SUB2FEAT,SUB2,S.county,id=>{S.county=id;syncAll();});
 }
 const srcOfIn=(sub,r,y)=>{if(!sub||!r.src)return null;if(y!=null&&r.src[y])return sub.sources[r.src[y]];const k=Object.keys(r.src).filter(k=>r.src[k]).pop();return k?sub.sources[r.src[k]]:null};
-const feats=sub=>{const f=topojson.feature(sub.topo,sub.topo.objects.regions).features;f.forEach(x=>x.properties.r=sub.regions[x.properties.id]);return f};
-let SUB2=null,SUB2FEAT=[],focusKey='';
+/* d3-geo wants clockwise outer rings; data made for planar drawing can be the other way round */
+function rewind(f){const g=f.geometry;if(!g)return f;
+  const fix=poly=>d3.geoArea({type:'Polygon',coordinates:poly})>2*Math.PI?poly.map(r=>r.slice().reverse()):poly;
+  if(g.type==='Polygon')g.coordinates=fix(g.coordinates);else if(g.type==='MultiPolygon')g.coordinates=g.coordinates.map(fix);return f;}
+const feats=sub=>{const f=topojson.feature(sub.topo,sub.topo.objects.regions).features.map(rewind);f.forEach(x=>x.properties.r=sub.regions[x.properties.id]);return f};
+let SUB2=null,SUB2FEAT=[],focusKey='';const k0=()=>1;
 async function focus(fit){
   const f=S.loc&&byId[S.loc];
   const iso=S.loc&&SUM.loc[S.loc]?.iso;
@@ -115,7 +119,10 @@ async function focus(fit){
   if(!fit)return;
   const r=$('map-wrap').getBoundingClientRect();
   const sel=SUB2?{type:'FeatureCollection',features:SUB2FEAT}:SUB?{type:'FeatureCollection',features:SUBFEAT}:f;
-  if(f){const [[x0,y0],[x1,y1]]=path.bounds(sel);
+  if(f){/* ignore pieces that wrap around the map edge (e.g. Chukotka across 180°) */
+    const parts=(sel.features||[sel]).map(x=>path.bounds(x)).filter(b=>isFinite(b[0][0])&&(b[1][0]-b[0][0])<r.width*k0()*0.45);
+    const bb=parts.length?parts:[path.bounds(sel)];
+    const x0=d3.min(bb,b=>b[0][0]),y0=d3.min(bb,b=>b[0][1]),x1=d3.max(bb,b=>b[1][0]),y1=d3.max(bb,b=>b[1][1]);
     const k=Math.min(200,0.85/Math.max((x1-x0)/r.width,(y1-y0)/r.height));
     svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity.translate(r.width/2,r.height/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));}
   else svg.transition().duration(700).call(zoom.transform,d3.zoomIdentity);
