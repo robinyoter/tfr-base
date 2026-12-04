@@ -36,7 +36,7 @@ function project(loc,opts){
     out.push({year:y,pop:tot,births:B,deaths:D,med,oadr:o/w*100,M:M.slice(),F:F.slice()});};
   snap(Y0,null,null);
   for(let y=Y0;y<Y1;y++){
-    const mM=mxAt(m,y+.5,'M'),mF=mxAt(m,y+.5,'F'),pf=pasfrAt(m,y+.5),T=opts.tfr(y+.5);
+    const my=opts.mxFrozen?Y0:y+.5,mM=mxAt(m,my,'M'),mF=mxAt(m,my,'F'),pf=pasfrAt(m,y+.5),T=opts.tfr(y+.5);
     const nM=new Array(A).fill(0),nF=new Array(A).fill(0);let D=0;
     for(let a=0;a<A-1;a++){const sM=Math.exp(-mM[a]),sF=Math.exp(-mF[a]);nM[a+1]+=M[a]*sM;nF[a+1]+=F[a]*sF;D+=M[a]*(1-sM)+F[a]*(1-sF);}
     const sM=Math.exp(-mM[A-1]),sF=Math.exp(-mF[A-1]);nM[A-1]+=M[A-1]*sM;nF[A-1]+=F[A-1]*sF;D+=M[A-1]*(1-sM)+F[A-1]*(1-sF);
