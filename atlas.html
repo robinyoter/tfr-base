@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TFR Atlas</title>
+<meta name="description" content="World map of total fertility rates 1950–2100 with country charts and a population projection you can tune.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="atlas/atlas.css">
+<script src="atlas/vendor/d3.min.js" defer></script>
+<script src="atlas/vendor/topojson-client.min.js" defer></script>
+<script src="atlas/model.js" defer></script>
+<script src="atlas/atlas.js" defer></script>
+</head>
+<body>
+<header class="atop">
+  <nav class="nav" aria-label="Sections"><a href="atlas.html" aria-current="page">TFR Atlas</a><a href="index.html">Pyramid</a><a href="map.html">World map</a><a href="communities.html">Communities</a></nav>
+  <div class="atimeline">
+    <button id="play" class="abtn icon" aria-label="Play timeline" title="Play">▶</button>
+    <span id="year-label" class="year">2026</span>
+    <input id="year" type="range" min="1950" max="2100" value="2026" step="1" aria-label="Year">
+  </div>
+  <nav class="vtabs" role="tablist">
+    <button role="tab" data-view="map" aria-selected="true">Map</button>
+    <button role="tab" data-view="table">Table</button>
+    <button role="tab" data-view="about">About</button>
+  </nav>
+</header>
+
+<main class="alayout">
+  <section id="view-map" class="view">
+    <div class="map-wrap" id="map-wrap">
+      <svg id="map" role="img" aria-label="World map of fertility rates"></svg>
+      <div class="crumbs" id="crumbs"></div>
+      <div class="alegend" id="legend"></div>
+      <div class="zoom"><button class="abtn icon" id="zin" aria-label="Zoom in">+</button><button class="abtn icon" id="zout" aria-label="Zoom out">−</button></div>
+      <div class="atip" id="tip" hidden></div>
+      <div class="loading" id="loading">Loading…</div>
+      <p class="hint">Click a country for details. Click the ocean to go back.</p>
+    </div>
+    <aside class="panel" id="panel"></aside>
+  </section>
+
+  <section id="view-table" class="view" hidden>
+    <div class="table-wrap">
+      <div class="table-head"><input id="filter" type="search" placeholder="Filter countries…"><span id="table-year"></span></div>
+      <table id="table"><thead><tr>
+        <th data-k="n">Country</th><th data-k="tfr" class="num">TFR</th><th data-k="pop" class="num">Population</th><th data-k="d" class="num">TFR change vs 25 yrs before</th>
+      </tr></thead><tbody></tbody></table>
+    </div>
+  </section>
+
+  <section id="view-about" class="view" hidden>
+    <article class="about">
+      <h1>About TFR Atlas</h1>
+      <p>The <b>total fertility rate</b> (TFR) is the average number of children a woman would have over her life at the birth rates of a given year. About 2.1 keeps a population stable without migration.</p>
+      <h2>Data</h2>
+      <p>Countries: <a href="https://population.un.org/wpp/" target="_blank" rel="noopener">UN World Population Prospects 2024</a> (estimates to 2023, medium-variant projections 2024–2100), read from the UN Population Division's <a href="https://github.com/PPgp/wpp2024" target="_blank" rel="noopener">wpp2024</a> package: fertility, population by single age and sex, mortality rates, fertility age pattern, and net migration by age.</p>
+      <p>Regions inside countries are added from official open sources (Eurostat NUTS 3, DHS Program, national statistics offices). Each region shows its source and year.</p>
+      <p>Borders: <a href="https://github.com/topojson/world-atlas" target="_blank" rel="noopener">world-atlas</a> (Natural Earth, public domain). Borders shown are not an endorsement of any claim.</p>
+      <h2>Projection model</h2>
+      <p>A cohort-component model runs in your browser: ages 0–100+, men and women, one-year steps from mid-2024 to 2100. Mortality follows the UN path (interpolated between 2024, 2030, 2040, 2050, 2060, 2075 and 2100), births use the UN age pattern of fertility, and net migration uses the UN numbers by age and sex, scaled by the migration setting.</p>
+      <p>With the UN fertility path it reproduces the UN medium variant to within about 1% in 2100 for most countries (median error 0.7%); very small territories can be off by more.</p>
+      <h2>Caveats</h2>
+      <ul><li>Projections are scenarios, not forecasts.</li><li>Migration does not react to population size.</li><li>Recent years are UN estimates and can differ from the latest national birth statistics.</li></ul>
+      <p class="muted">Inspired by <a href="https://tfr.theojaffee.net/" target="_blank" rel="noopener">TFR Atlas by Theo Jaffee</a>. This is an independent implementation: no code or data from that site is used.</p>
+    </article>
+  </section>
+</main>
+</body></html>
