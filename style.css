@@ -198,3 +198,4 @@ a.linkbtn{text-decoration:none}
 .top-table .mark{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ink);margin-left:6px;vertical-align:1px}
 .mini-chart{margin-top:14px}
 .notes-wrap{margin-top:20px}
+.cp-hit:hover{fill:var(--ink);fill-opacity:.07}

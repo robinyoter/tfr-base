@@ -196,6 +196,10 @@
       s += `<rect x="${mid - 14 - sc(m[i])}" y="${y + .5}" width="${sc(m[i])}" height="${bh - 1}" fill="var(--male)"/><rect x="${mid + 14}" y="${y + .5}" width="${sc(f[i])}" height="${bh - 1}" fill="var(--female)"/>`;
       if (i % 2 === 0) s += `<text x="${mid}" y="${y + bh - 2}" text-anchor="middle">${i === 20 ? '100+' : i * 5}</text>`;
     }
+    for (let i = 0; i < n; i++) {
+      const y = H - 18 - (i + 1) * bh, lab = i === 20 ? '100+' : `${i * 5}–${i * 5 + 4}`;
+      s += `<rect class="cp-hit" x="0" y="${y}" width="${W}" height="${bh}" fill="transparent"><title>Age ${lab}\nMen: ${Math.round(M[i]).toLocaleString('en-US')} (${m[i].toFixed(1)}%)\nWomen: ${Math.round(F[i]).toLocaleString('en-US')} (${f[i].toFixed(1)}%)\nStart year: ${(rm[i] + rf[i]).toFixed(1)}% of total</title></rect>`;
+    }
     const pl = (a, dir) => { let d = ''; for (let i = 0; i < n; i++) { const y = H - 18 - (i + 1) * bh, x = dir < 0 ? mid - 14 - sc(a[i]) : mid + 14 + sc(a[i]); d += (i ? 'L' : 'M') + x + ',' + (y + bh) + 'L' + x + ',' + y; } return d; };
     s += `<path d="${pl(rm, -1)}" fill="none" stroke="var(--ink)" stroke-width="1"/><path d="${pl(rf, 1)}" fill="none" stroke="var(--ink)" stroke-width="1"/>`;
     s += `<text x="2" y="${H - 3}">Men · % of total</text><text x="${W - 2}" y="${H - 3}" text-anchor="end">Women</text></svg>`;

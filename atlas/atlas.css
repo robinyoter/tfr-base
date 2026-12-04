@@ -96,3 +96,11 @@ tbody tr{cursor:pointer}tbody tr:hover{background:var(--bg)}
 .keyline .d{border-top-style:dashed!important}
 .scenario .aseg{margin-bottom:4px}
 @media (max-width:700px){.kpis.k4{grid-template-columns:repeat(2,1fr)}}
+.ptip{position:fixed;z-index:50;pointer-events:none;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px;box-shadow:0 4px 14px #0003;min-width:170px}
+.ptip b{display:block;margin-bottom:3px}
+.ptip .pt-r{display:flex;align-items:center;gap:6px}
+.ptip .pt-r span{margin-left:auto;font-variant-numeric:tabular-nums;font-weight:600}
+.ptip .pt-r i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.ptip .pt-c{border-top:1px solid var(--line);margin-top:4px;padding-top:4px;color:var(--muted)}
+.ptip .pt-c span{margin-right:6px}
+.ptip em{font-style:normal;color:var(--text);font-weight:600}

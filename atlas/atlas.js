@@ -257,7 +257,9 @@ function stackChart(el,P,x0,mode){
   s.append('g').attr('class','axis').attr('transform',`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat(mode==='p'?d=>d+'%':v=>fmtPop(v)).tickSizeOuter(0));
   s.append('line').attr('class','now').attr('x1',x(S.year)).attr('x2',x(S.year)).attr('y1',m.t).attr('y2',h-m.b);
 }
-function pyramid(el,cur,cmp,mode){
+function ptip(){let t=document.getElementById('ptip');if(!t){t=document.createElement('div');t.id='ptip';t.className='ptip';t.hidden=true;document.body.appendChild(t);
+  document.addEventListener('scroll',()=>t.hidden=true,true);}return t}
+function pyramid(el,cur,cmp,mode,cmpLabel){
   const w=el.clientWidth||360,h=250,mid=w/2,m={t:4,b:16},n=21,bh=(h-m.t-m.b)/n;
   const s=d3.select(el).html('').append('svg').attr('class','chart').attr('viewBox',`0 0 ${w} ${h}`);
   if(!cur){s.append('text').attr('x',mid).attr('y',h/2).attr('text-anchor','middle').attr('fill','var(--muted)').text('no estimate for this year');return}
@@ -274,6 +276,21 @@ function pyramid(el,cur,cmp,mode){
   if(cmp){const line=(sx,dir)=>{const pts=[];for(let i=0;i<n;i++){const yy=h-m.b-(i+1)*bh,xx=dir<0?mid-14-x(cv(cmp,sx,i)):mid+14+x(cv(cmp,sx,i));pts.push([xx,yy+bh],[xx,yy]);}return d3.line()(pts)};
     s.append('path').attr('d',line('M',-1)).attr('fill','none').attr('stroke','var(--ink)').attr('stroke-width',1.1);
     s.append('path').attr('d',line('F',1)).attr('fill','none').attr('stroke','var(--ink)').attr('stroke-width',1.1);}
+  /* hover / tap an age group for exact numbers */
+  const tip=ptip(),fmtN=v=>v>=1e3?fmtPop(v):v>=10?Math.round(v)+' k':Math.round(v*1e3).toLocaleString('en-US');
+  const hl=s.append('rect').attr('x',0).attr('width',w).attr('height',bh).attr('fill','var(--ink)').attr('opacity',0).attr('pointer-events','none');
+  const T=tot(cur),TC=cmp?tot(cmp):0;
+  for(let i=0;i<n;i++){const yy=h-m.b-(i+1)*bh;
+    const show=ev=>{hl.attr('y',yy).attr('opacity',.08);
+      const mm=cur.M[i],ff=cur.F[i],a=mm+ff,lab=i===20?'100+':`${i*5}–${i*5+4}`;
+      let c='';if(cmp){const cm=cmp.M[i],cf=cmp.F[i],ca=cm+cf;
+        c=`<div class="pt-c"><span>${cmpLabel||'outline'}</span>${cmp.share?'':fmtN(ca)+' · '}${(ca/TC*100).toFixed(1)}%${cmp.share?'':` <em>${ca?d3.format('+.0%')(a/ca-1):''}</em>`}</div>`;}
+      tip.innerHTML=`<b>Age ${lab}</b><div class="pt-r"><i style="background:var(--m)"></i>Men <span>${fmtN(mm)}</span></div><div class="pt-r"><i style="background:var(--f)"></i>Women <span>${fmtN(ff)}</span></div><div class="pt-r">Total <span>${fmtN(a)} · ${(a/T*100).toFixed(1)}%</span></div><div class="pt-r small muted">${mm&&ff?Math.round(mm/ff*100)+' men per 100 women':''}</div>${c}`;
+      tip.hidden=false;const r=tip.getBoundingClientRect(),X=Math.min(innerWidth-r.width-8,Math.max(8,ev.clientX-r.width/2)),Y=ev.clientY-r.height-14;
+      tip.style.left=X+'px';tip.style.top=(Y<8?ev.clientY+18:Y)+'px'};
+    s.append('rect').attr('x',0).attr('y',yy).attr('width',w).attr('height',bh).attr('fill','transparent').style('cursor','pointer')
+      .on('mousemove click',show).on('mouseleave',()=>{tip.hidden=true;hl.attr('opacity',0)});
+  }
   s.append('text').attr('x',4).attr('y',h-3).attr('font-size',10).attr('fill','var(--muted)').text('Men');
   s.append('text').attr('x',w-4).attr('y',h-3).attr('text-anchor','end').attr('font-size',10).attr('fill','var(--muted)').text('Women');
 }
@@ -342,7 +359,8 @@ async function renderPanel(){
   else if(S.pyrCmp==='parent'&&isReg){const pp=E.parent?null:{M:E.loc.pyr.M[Math.max(0,yr-Y0)],F:E.loc.pyr.F[Math.max(0,yr-Y0)]};cmp=pp?{...pp,share:1}:null;}
   else if(S.pyrCmp==='2024')cmp={M:E.loc.pyr.M[BASE-Y0],F:E.loc.pyr.F[BASE-Y0]};
   else if(S.pyrCmp==='1950')cmp=SR.pyr(isReg?E.H0:1950);
-  pyramid($('c-pyr'),pyrNow,cmp,S.pyrMode);
+  const cmpLabel={start:isReg?'in '+BASE:(S.scn?'UN projection':''),parent:parentName+' (shape)','2024':'in 2024','1950':'in '+(isReg?E.H0:1950)}[S.pyrCmp];
+  pyramid($('c-pyr'),pyrNow,cmp,S.pyrMode,cmpLabel);
   /* controls */
   const on=(id,f)=>P.querySelectorAll('#'+id+' button').forEach(b=>b.onclick=()=>f(b.dataset.v));
   on('scn',v=>{S.scn=v==='1';syncAll();});
