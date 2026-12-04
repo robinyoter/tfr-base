@@ -88,6 +88,7 @@ const T = {
     noneChanged: 'Пока у всех стран прогноз ООН.',
     presets: {un: 'Прогноз ООН', rep: 'Замещение 2,1', kor: 'Как в Корее 0,75', boom: 'Беби-бум 3,0', nomig: 'Без миграции'},
     quick: 'Быстрые сценарии',
+    hide: 'Убрать с карты', hiddenTitle: (n) => `Убрано с карты: ${n}`, showAll: 'Вернуть все', hideHint: 'Правый клик по кругу тоже убирает страну. Нажмите на название, чтобы вернуть.',
     tfr: 'Рождаемость', tfrUnit: 'детей на женщину', e0m: 'Жизнь мужчин', e0f: 'Жизнь женщин', mig: 'Чистая миграция',
     years: 'Переход к новым значениям', yearsNote: 'изменённые показатели плавно меняются за это время, остальные идут по прогнозу ООН',
     unNote: (a, b) => `прогноз ООН: ${a} сейчас → ${b} к 2100`,
@@ -136,6 +137,7 @@ const T = {
     noneChanged: 'All countries follow the UN projection.',
     presets: {un: 'UN projection', rep: 'Replacement 2.1', kor: 'Korea-level 0.75', boom: 'Baby boom 3.0', nomig: 'No migration'},
     quick: 'Quick scenarios',
+    hide: 'Remove from map', hiddenTitle: (n) => `Removed from the map: ${n}`, showAll: 'Show all', hideHint: 'Right-click a circle to remove it too. Click a name to bring it back.',
     tfr: 'Fertility', tfrUnit: 'children per woman', e0m: 'Male life expectancy', e0f: 'Female life expectancy', mig: 'Net migration',
     years: 'Transition to new values', yearsNote: 'changed rates move gradually over this time; the others follow the UN projection',
     unNote: (a, b) => `UN projection: ${a} now → ${b} by 2100`,
@@ -359,6 +361,7 @@ function relax(n, AX, AY, x, y, r, iters){
 function bbox(n, lays){
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const L of lays) for (let i = 0; i < n; i++) {
+    if (!(L.r[i] > 0)) continue;
     x0 = Math.min(x0, L.x[i] - L.r[i]); x1 = Math.max(x1, L.x[i] + L.r[i]);
     y0 = Math.min(y0, L.y[i] - L.r[i]); y1 = Math.max(y1, L.y[i] + L.r[i]);
   }
@@ -382,8 +385,18 @@ const VIEWS = {
   }),
 };
 let V = VIEWS.countries, UNBOX = null, VIEWBOX = null;
+// countries removed from the map (kept between visits)
+const HIDE = new Set((() => { try { return JSON.parse(localStorage.getItem('tp-hidden') || '[]'); } catch (e) { return []; } })().filter(k => k in IDX));
+const isHidden = (i) => V === VIEWS.countries && HIDE.has(CS[i].iso3);
+function setHidden(keys, on){
+  for (const k of keys) on ? HIDE.add(k) : HIDE.delete(k);
+  try { localStorage.setItem('tp-hidden', JSON.stringify([...HIDE])); } catch (e) {}
+  VIEWS.countries.L0 = null; UNBOX = null; S.hover = null; mapTip(null);
+  if (S.sel && HIDE.has(S.sel)) S.sel = null;
+  layoutAll(); renderSide(); drawMap();
+}
 function layoutView(v){
-  const n = v.n, radii = (t) => { const r = new Float64Array(n); for (let i = 0; i < n; i++) r[i] = KR * Math.sqrt(v.pop(i, t)); return r; };
+  const n = v.n, hid = (i) => v === VIEWS.countries && HIDE.has(CS[i].iso3), radii = (t) => { const r = new Float64Array(n); for (let i = 0; i < n; i++) r[i] = hid(i) ? 0 : KR * Math.sqrt(v.pop(i, t)); return r; };
   if (!v.L0) { const x = Float64Array.from(v.AX), y = Float64Array.from(v.AY), r = radii(0); relax(n, v.AX, v.AY, x, y, r, 260); v.L0 = {x, y, r}; }
   v.LAY = [v.L0];
   const x = v.L0.x.slice(), y = v.L0.y.slice();
@@ -432,6 +445,7 @@ function drawMap(){
   const order = Array.from({length: n}, (_, i) => i).sort((a, b) => sr[b] - sr[a]);
   const fills = new Array(n);
   for (const i of order) {
+    if (isHidden(i)) continue;
     const r = Math.max(sr[i], 1.1);
     fills[i] = colorOf(m, m.val(i, S.t));
     ctx.beginPath(); ctx.arc(sx[i], sy[i], r, 0, Math.PI * 2);
@@ -441,7 +455,7 @@ function drawMap(){
   // outlines: changed (dashed), hover, selection
   const selI = S.sel != null ? V.index(S.sel) : null;
   for (const i of order) {
-    if (V.custom(i) && i !== selI) { ctx.save(); ctx.setLineDash([3, 2.5]); ctx.lineWidth = 1.5; ctx.strokeStyle = C.ink; ctx.beginPath(); ctx.arc(sx[i], sy[i], Math.max(sr[i], 1.1) + 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    if (V.custom(i) && i !== selI && !isHidden(i)) { ctx.save(); ctx.setLineDash([3, 2.5]); ctx.lineWidth = 1.5; ctx.strokeStyle = C.ink; ctx.beginPath(); ctx.arc(sx[i], sy[i], Math.max(sr[i], 1.1) + 1.5, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
   }
   const ring = (i, lw) => { if (i == null) return; ctx.beginPath(); ctx.arc(sx[i], sy[i], Math.max(sr[i], 1.1) + 2, 0, Math.PI * 2); ctx.lineWidth = lw; ctx.strokeStyle = C.ink; ctx.stroke(); };
   if (S.hover != null && S.hover !== selI) ring(S.hover, 1.5);
@@ -449,7 +463,7 @@ function drawMap(){
   // labels
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (const i of order) {
-    const r = sr[i]; if (r < 10.5) continue;
+    const r = sr[i]; if (r < 10.5 || isHidden(i)) continue;
     ctx.font = FONT_B;
     const nm = V.name(i), short = V.short(i);
     let text = null;
@@ -473,6 +487,7 @@ function drawMap(){
 function drawRegionLabels(ctx, sx, sy, sr, w, h){
   const acc = {};
   for (let i = 0; i < N; i++) {
+    if (HIDE.has(CS[i].iso3)) continue;
     const a = acc[REG[i]] || (acc[REG[i]] = {w: 0, x: 0, y: 0, top: Infinity, bot: -Infinity, left: Infinity});
     const wt = sr[i] * sr[i] + 0.01;
     a.w += wt; a.x += sx[i] * wt; a.y += sy[i] * wt;
@@ -497,6 +512,7 @@ function hitTest(x, y){
   if (!SCR) return null;
   let best = null, bestR = Infinity;
   for (let i = 0; i < SCR.sx.length; i++) {
+    if (isHidden(i)) continue;
     const r = Math.max(SCR.sr[i], 5) + 1.5, dx = x - SCR.sx[i], dy = y - SCR.sy[i];
     if (dx * dx + dy * dy <= r * r && SCR.sr[i] < bestR) { best = i; bestR = SCR.sr[i]; }
   }
@@ -663,7 +679,12 @@ function renderSide(){
       <div class="field"><span class="lbl">${T.changedTitle(changed.length)}</span>
         ${changed.length ? `<div class="chiplist">${changed.map(c => `<button type="button" class="chip" data-open="${c.iso3}">${esc(c.nm)}<span class="x" data-clear="${c.iso3}" title="${esc(T.presets.un)}">×</span></button>`).join('')}</div>
         <div style="margin-top:10px"><button type="button" class="btn" id="resetAll">${T.resetAll}</button></div>` : `<div class="ctl-note">${T.noneChanged}</div>`}
-      </div>`;
+      </div>
+      ${HIDE.size ? `<div class="field"><span class="lbl">${T.hiddenTitle(HIDE.size)}</span>
+        <div class="chiplist">${[...HIDE].map(k => `<button type="button" class="chip" data-unhide="${k}">${esc(CS[IDX[k]].nm)}<span class="x">↺</span></button>`).join('')}</div>
+        <div style="margin-top:10px"><button type="button" class="btn" id="showAll">${T.showAll}</button></div><div class="ctl-note">${T.hideHint}</div></div>` : ''}`;
+    side.querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => setHidden([b.dataset.unhide], false)));
+    if ($('showAll')) $('showAll').addEventListener('click', () => setHidden([...HIDE], false));
     $('pick').addEventListener('change', (e) => { if (e.target.value) openCountry(e.target.value); });
     side.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
     side.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
@@ -690,6 +711,7 @@ function renderSide(){
   side.innerHTML = `
     <div class="side-top"><button type="button" class="linkbtn" id="back">${T.back}</button><span class="badge" id="scBadge"></span></div>
     <h2>${esc(c.nm)}</h2>
+    <button type="button" class="btn" id="hideBtn" style="margin:2px 0 8px">${T.hide}</button>
     <div class="stats2" id="sideStats"></div>
     <div class="field"><span class="lbl">${T.quick}</span><div class="chips">${chipsHtml('data-preset')}</div></div>
     ${slider('tfr', SL.tfr)}${slider('e0m', SL.e0m)}${slider('e0f', SL.e0f)}${slider('mig', {min: -mr.max, max: mr.max, step: mr.step})}
@@ -706,6 +728,7 @@ function renderSide(){
     <p style="margin:12px 0 0"><a class="linkbtn" id="pyrLink" href="index.html#c=${iso}">${T.pyrLink}</a></p>`;
   delete CH.cvCountry;
   $('back').addEventListener('click', () => select(null));
+  $('hideBtn').addEventListener('click', () => setHidden([iso], true));
   side.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { applyPreset(iso, b.dataset.preset); changedCountry(iso); }));
   for (const k of KEYS) {
     $('s-' + k).addEventListener('input', (e) => { const o = OV[iso] || (OV[iso] = {years: 20}); o[k] = +e.target.value; changedCountry(iso); });
@@ -861,6 +884,12 @@ mapCv.addEventListener('pointerleave', () => { S.hover = null; mapTip(null); dra
 mapCv.addEventListener('click', (e) => {
   const r = mapCv.getBoundingClientRect(), i = hitTest(e.clientX - r.left, e.clientY - r.top);
   select(i == null ? null : V.key(i));
+});
+mapCv.addEventListener('contextmenu', (e) => {
+  if (V !== VIEWS.countries) return;
+  const r = mapCv.getBoundingClientRect(), i = hitTest(e.clientX - r.left, e.clientY - r.top);
+  if (i == null) return;
+  e.preventDefault(); setHidden([CS[i].iso3], true);
 });
 $('topTable').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-key]'); if (!tr) return;
