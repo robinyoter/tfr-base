@@ -10,7 +10,7 @@
 <body>
 <div class="app">
   <header class="top">
-    <nav class="nav"><a href="index.html" data-t="navPyr"></a><a href="map.html" aria-current="page" data-t="navMap"></a></nav>
+    <nav class="nav"><a href="index.html" data-t="navPyr"></a><a href="map.html" aria-current="page" data-t="navMap"></a><a href="communities.html" data-t="navCom"></a></nav>
     <h1 data-t="h1"></h1>
     <p data-t="lead"></p>
   </header>
@@ -72,7 +72,7 @@
 const LANG = document.documentElement.lang === 'en' ? 'en' : 'ru';
 const T = {
   ru: {
-    navAria: 'Разделы', navPyr: 'Пирамида', navMap: 'Карта мира',
+    navAria: 'Разделы', navPyr: 'Пирамида', navMap: 'Карта мира', navCom: 'Общины',
     h1: 'Население завтра',
     lead: 'Карта, на которой площадь каждой страны пропорциональна её населению. По умолчанию у всех стран прогноз ООН. Нажмите на страну, чтобы задать ей свой сценарий.',
     colorBy: 'Цвет', mapAria: 'Карта: страны в виде кругов, площадь круга пропорциональна населению',
@@ -120,7 +120,7 @@ const T = {
     names: {WLD: 'Весь мир', CHI: 'Нормандские острова', XKX: 'Косово'},
   },
   en: {
-    navAria: 'Sections', navPyr: 'Pyramid', navMap: 'World map',
+    navAria: 'Sections', navPyr: 'Pyramid', navMap: 'World map', navCom: 'Communities',
     h1: "Tomorrow's Population",
     lead: 'A map where each country’s area is proportional to its population. Every country starts with the UN projection. Click a country to give it your own scenario.',
     colorBy: 'Color', mapAria: 'Map: countries as circles, circle area proportional to population',

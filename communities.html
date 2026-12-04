@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Communities · Tomorrow's Population</title>
+<meta name="description" content="Population and estimated fertility of high-fertility religious communities of European descent with a total fertility rate of 3.0 or higher.">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* Communities page: site tokens from style.css, plus the eight tradition colors */
+  :root { --c1: #2a78d6; --c2: #eb6834; --c3: #1baf7a; --c4: #eda100; --c5: #e87ba4; --c6: #008300; --c7: #6250d6; --c8: #e34948; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #0ca30c; --c7: #9085e9; --c8: #e66767; } }
+  :root[data-theme="dark"] { --c1: #3987e5; --c2: #d95926; --c3: #199e70; --c4: #c98500; --c5: #d55181; --c6: #0ca30c; --c7: #9085e9; --c8: #e66767; }
+  .hfc { --bg: var(--surface); --rule: var(--grid); --hl: var(--surface-2); }
+  .hfc .tip { display: block; white-space: normal; }
+  .hfc .row { flex-wrap: nowrap; gap: 0 10px; }
+  .hfc-meta { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; font-size: 13px; color: var(--muted); }
+  .card.hfc-notes { border-top: 1px solid var(--border); padding-top: 18px; }
+  .hfc-notes h2 { font-size: 15px; margin: 0 0 6px; color: var(--ink); }
+  /* Layout: donut on the left, a collapsible ledger of communities on the right; stacks to one column on phones. */
+
+
+
+  .hfc-main { display: grid; grid-template-columns: minmax(220px, 360px) minmax(0, 1fr); gap: 32px; align-items: start; }
+  .chart { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 16px); display: grid; gap: 14px; }
+  .pie { position: relative; width: 100%; max-width: 360px; aspect-ratio: 1; }
+  .pie svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  .slice { cursor: pointer; transition: opacity .15s; stroke: var(--bg); stroke-width: 3; stroke-linejoin: round; }
+  .slice.dim { opacity: .28; }
+  .slice-label { pointer-events: none; font-weight: 800; fill: #fff; font-family: inherit; }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none; text-align: center; }
+  .center .n { font-size: clamp(20px, 4.5vw, 30px); font-weight: 800; letter-spacing: -0.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .center .l { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+  .center .g { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .tip { position: absolute; z-index: 5; pointer-events: none; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); border-radius: 8px; padding: 8px 10px; font-size: 12px; min-width: 180px; max-width: 240px; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
+  .tip .t { font-weight: 700; font-size: 13px; display: flex; gap: 8px; align-items: center; }
+  .tip .t i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .tip dl { display: grid; grid-template-columns: auto auto; gap: 2px 14px; margin: 6px 0 0; }
+  .tip dt { color: var(--muted); }
+  .tip dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .hint { font-size: 12px; color: var(--muted); margin: 0; max-width: 46ch; }
+  .reset { font: inherit; font-size: 12px; font-weight: 600; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+  .table { min-width: 0; }
+  .head, .row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 84px 48px 150px; column-gap: 10px; align-items: center; }
+  .head { font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); padding-bottom: 7px; border-bottom: 1px solid var(--rule); }
+  .r { text-align: right; }
+  .row { padding: 6px 4px 6px 0; border-bottom: 1px solid var(--rule); transition: background .15s; border-radius: 6px; }
+  .row.hl { background: var(--hl); }
+  .row.off .name, .row.off .val, .row.off .tfr .v { color: var(--muted); }
+  .row.off .val { text-decoration: line-through; text-decoration-thickness: 1px; }
+  .row.sub { padding: 4px 4px 4px 0; border-bottom: 1px dashed var(--rule); }
+  .kids .row.sub:last-child { border-bottom: 0; }
+  .kids { border-bottom: 1px solid var(--rule); }
+  .row.group { border-bottom: 0; }
+
+  .tog { position: relative; width: 18px; height: 18px; display: grid; place-items: center; cursor: pointer; }
+  .tog input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+  .dot { width: 13px; height: 13px; border-radius: 50%; background: var(--c); border: 2px solid var(--c); transition: background .15s; }
+  .tog input:not(:checked) + .dot { background: transparent; }
+  .tog input:indeterminate + .dot { background: linear-gradient(90deg, var(--c) 50%, transparent 50%); }
+  .tog input:focus-visible + .dot { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .tick { width: 2px; height: 22px; margin-left: 8px; border-radius: 1px; background: var(--c); }
+
+  .name { font-size: 15px; font-weight: 700; line-height: 1.2; }
+  .sub .name { font-size: 13.5px; font-weight: 600; }
+  .expand { font-family: inherit; color: inherit; background: none; border: 0; padding: 0; margin-left: -4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; text-align: left; line-height: 1.2; }
+  .expand.name { font-size: 15px; font-weight: 700; }
+  .expand:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 3px; }
+  .chev { width: 15px; height: 15px; flex: none; color: var(--muted); transition: transform .2s; }
+  .expand[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+  .expand:hover .chev { color: var(--ink); }
+  .where { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+  .sub .where { font-size: 11px; margin-top: 0; }
+  .where .note { color: var(--accent); font-weight: 600; }
+  .val { font-size: 15px; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+  .sub .val { font-size: 13px; font-weight: 600; }
+  .pct { font-size: 12.5px; color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; }
+  .sub .pct { font-size: 11.5px; }
+  .tfr { text-align: right; }
+  .tfr .v { font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .sub .tfr .v { font-size: 13px; }
+  .tfr sup, .where sup { font-size: 10px; color: var(--accent); margin-left: 1px; }
+  .tfr .s { font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+
+  .hfc-notes { border-top: 1px solid var(--rule); padding-top: 12px; font-size: 11.5px; line-height: 1.55; color: var(--muted); display: grid; gap: 4px; }
+  .hfc-notes p { margin: 0; max-width: 150ch; }
+  .hfc-notes b { color: var(--ink-2); font-weight: 600; }
+  .hfc-notes .m { color: var(--accent); font-weight: 700; }
+
+  .tools { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+  .dot.sm { width: 10px; height: 10px; }
+  .row.part > div:nth-child(2) { padding-left: 14px; }
+  .sub .expand.name { font-size: 13.5px; font-weight: 700; }
+  .sub .chev { width: 13px; height: 13px; }
+  .row.fam .val { font-weight: 700; }
+  .row.kid > div:nth-child(2) { padding-left: 17px; }
+  .row.part.kid > div:nth-child(2) { padding-left: 31px; }
+  .kids .kids { border-bottom: 1px dashed var(--rule); }
+  .kids .kids:last-child { border-bottom: 0; }
+  .tfr .v.range { font-size: 13px; font-weight: 700; color: var(--ink-2); }
+  @media (max-width: 960px) {
+    .hfc-main { grid-template-columns: minmax(0, 1fr); }
+    .chart { position: static; justify-items: center; }
+    .pie { max-width: 320px; }
+    .hint { text-align: center; }
+  }
+  @media (max-width: 620px) {
+    .head, .row { grid-template-columns: 18px minmax(0, 1fr) 70px 40px 54px; column-gap: 6px; }
+    .head { font-size: 9px; letter-spacing: .06em; }
+    .name, .expand.name { font-size: 14px; }
+    .sub .name, .sub .expand.name { font-size: 12.5px; }
+    .row.kid > div:nth-child(2) { padding-left: 10px; }
+    .row.part.kid > div:nth-child(2) { padding-left: 20px; }
+    .val { font-size: 13px; }
+    .sub .val { font-size: 12px; }
+    .pct { font-size: 11px; }
+    .tfr .v { font-size: 13px; }
+    .sub .tfr .v { font-size: 12px; }
+    .tfr .s { display: none; }
+    .where { font-size: 11px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <nav class="nav" aria-label="Sections"><a href="index.html">Pyramid</a><a href="map.html">World map</a><a href="communities.html" aria-current="page">Communities</a></nav>
+    <h1>High-fertility white religious communities</h1>
+    <p>Population and estimated fertility of faith groups of predominantly European descent whose <b>total fertility rate (TFR) is 3.0 or higher</b>, well above the replacement level of 2.1. Colors show the religious tradition.</p>
+    <p class="hfc-meta"><span class="badge custom">TFR ≥ 3.0</span>All TFR values are approximate estimates</p>
+  </header>
+
+  <section class="card hfc" aria-label="Communities by religious tradition">
+    <div class="hfc-main">
+    <div class="chart">
+      <div class="pie" id="pie">
+        <svg id="pie-svg" viewBox="0 0 540 540" role="img" aria-label="Donut chart of population by religious tradition"></svg>
+        <div class="center" aria-live="polite"><div class="n" id="total"></div><div class="l">people combined</div><div class="g" id="count"></div></div>
+        <div class="tip" id="tip" hidden></div>
+      </div>
+      <p class="hint">Hover a slice for details. Click a colored dot to leave a tradition or a community out of the total; click a tradition name to fold its rows. <button class="reset" id="reset" type="button" hidden>Show all groups</button></p>
+    </div>
+
+    <div class="table">
+      <div class="tools"><button class="reset" id="fold-all" type="button">Collapse all</button></div>
+      <div class="head"><div></div><div>Tradition · Community</div><div class="r">People</div><div class="r">Share</div><div class="r">TFR (est.)</div></div>
+      <div id="rows"></div>
+    </div>
+  </div>
+  </section>
+
+  <section class="card notes notes-wrap hfc hfc-notes">
+    <h2>Notes and sources</h2>
+<p><b>TFR</b> = average number of children a woman would have over her lifetime. Slices show population size by religious tradition, not fertility. Population estimates from different years (2012–2026). Mainstream Mennonites are not counted; Old Order Mennonites = horse-and-buggy groups. Bruderhof counted as Anabaptist; La Famille is a sect of Jansenist (Catholic) origin.</p>
+<p><span class="m">‡</span> <b>Ashkenazi Haredim:</b> 2.34M Haredim (Israel, US, UK, Canada &amp; France) minus ≈400k Sephardi/Mizrahi Haredim, mostly in Israel (roughly 25–30% of Israel’s ≈1.39M Haredim, IDI 2024); no official split exists, so this is an approximation.</p>
+<p><span class="m">#</span> <b>US conservative Anabaptists:</b> population = adherents (baptized members plus unbaptized children) in the 2020 U.S. Religion Census, plain Anabaptist data compiled by C. Anderson. No fertility studies exist for these churches; TFR is inferred from the share of unbaptized children (adherents vs. baptized members) and membership growth, and rounded down because young people who leave inflate the child share. Baptized members: Weaverland 1,731 (1957) → 7,100 (2009), almost no converts; Eastern Pennsylvania 3,434 (1995) → 6,656 (2020); Holdeman (US) 12,144 (2000) → 16,132 (2021); Old German Baptist Brethren ≈3,600 (2023), flat for decades. Not counted: the Conservative Mennonite Conference (now Rosedale Network, mainstream since 1998), the Reformed Mennonites and the Apostolic Christian churches (≈3 and liberalizing).</p>
+<p><span class="m">‖</span> <b>Dutch orthodox Reformed (bevindelijk gereformeerd):</b> members incl. baptized children of the Gereformeerde Gemeenten (106k, 2025), Hersteld Hervormde Kerk (62k, 2025), Gereformeerde Gemeenten in Nederland (23k, 2026), Oud Gereformeerde Gemeenten (≈16.5k), the strict wing of the CGK (≈12.6k, 2013) and smaller free congregations (≈10k, est.). The wider orthodox Reformed milieu incl. the PKN’s Gereformeerde Bond (≈520k in total) is not counted. No denominational TFR exists; ≈3 is inferred from CBS data: 2024 municipal TFRs (Urk 2.50, Staphorst 2.35, Renswoude 2.31 vs 1.43 nationally), a CBS regression of TFR on CU/SGP vote share (2.14 at 52.5% vs 1.54 at ≈0%), and third-or-later births (41% in Staphorst vs ≈17% nationally).</p>
+<p><span class="m">§</span> <b>Pentecostals:</b> <i>Ukraine</i>: author’s own estimate from community research; the “Ukrainian Amish” villages are reportedly Pentecostal and are counted within this figure. <i>US</i>: Pentecostals who came from the USSR and its successor states as refugees since 1988, with their US-born children, in 900–1,200 Slavic churches (the Assemblies of God’s National Slavic District alone: 96 churches, 30k baptized adults). Estimates range from 300k (2009) and 500k incl. US-born children (Flower Pentecostal Heritage Center) to 1M (Assemblies of God, 2026); the middle figure is used. TFR from ACS 2020–24 child-woman ratios in 1,976 census tracts of 10 West Coast counties: tracts with more Slavic-speaking residents have far more children under 5, implying ≈4.2 for Slavic speakers (≈4.0 in Sacramento); lowered to 3.5–4 because the English-speaking second generation has fewer children. <i>Russia</i>: the unregistered brotherhood (United Church of Christians of Evangelical Faith), 46k baptized adults in 300 congregations (2010), roughly doubled for unbaptized children; no fertility data exist, so TFR is assumed similar to Ukraine and Belarus. Not counted: Pentecostals in Russia overall (≈280k, mostly charismatic churches with smaller families), Romania (404k; TFR 2.57 in the 2011 census) and mainstream Western Pentecostals (completed fertility ≈2–2.8 in the US).</p>
+<p><span class="m">◊</span> <b>Russian-German Baptists &amp; Mennonites (Germany):</b> free churches founded by ethnic German resettlers (Aussiedler) from the USSR since the 1970s. ≈81k baptized members in ≈600 congregations (J. N. Klassen’s counts by union, 2004–08, via H. Löwen 2015) and ≈285–290k people incl. unbaptized children and attenders (Klassen 2007), rounded to 300k and split 60/40: Baptists = Evangelical Christians-Baptists (VEChB, BEChB, independent churches, Russian-German members of the BEFG); Mennonites = mostly Mennonite Brethren (BTG and independents) plus church Mennonites (AGUM); the mixed BCD union is split in half. No birth statistics exist; TFR is inferred from the 2022 German census. In the two main strongholds, Espelkamp (mostly Mennonite) and Augustdorf (mostly Baptist), there are 0.39 and 0.37 children under 5 per woman aged 15–44 vs 0.27 in North Rhine-Westphalia, and 5.6% and 5.4% of families have 6+ members vs 1.3% in Germany (3rd and 4th of 2,920 German municipalities over 5,000 people); official town TFRs are ≈2.0 (Augustdorf 2024, Lage 2025) vs 1.34 in the state. If the churches make up a quarter to a third of these towns, their own TFR is ≈3–4. Single congregations range from ≈2.4 (Bielefeld Mennonite Brethren: ≈1,100 members, 350 children) to ≈4.5 (Augustdorf Baptists: 230 members, 200 children); most churches forbid contraception (EZW 2020), and ≈70% of members belong to conservative unions.</p>
+<p><span class="m">¶</span> <b>Mormon fundamentalists:</b> organized groups only: AUB ≈7.5k, Centennial Park ≈1.5–2k, Kingstons ≈1.5–2k (A. Wilde, Principle Voices, 2007; Centennial Park matches the 2020 census and ACS 2024). Independent fundamentalists (claimed 15k+, mostly not practicing plural marriage) are not counted. FLDS excluded because its births collapsed after 2010 (467 in 2009 vs 42 in 2013 in Short Creek). Indirect TFR: ≈7–9 in the 2000s (2009 Short Creek births, 2000 census age structure); 6+ in Centennial Park today (ACS 2024); signs of decline in AUB’s Pinesdale.</p>
+<p><span class="m">°</span> <b>North American Laestadians (Apostolic Lutherans):</b> Old Apostolic Lutheran Church ≥20k (“tens of thousands of members” in 34 US congregations, ProPublica 2026), Laestadian Lutheran Church ≈5k (30 congregations), First Apostolic Lutheran Church ≈4k; the more moderate Apostolic Lutheran Church of America (≈6k) is not counted. No measured TFR exists; both main churches teach that birth control is a sin. Indirect evidence: in towns with large congregations, children under 5 make up 22% of the population in Moorcroft, WY (44% under 18, up from 27% in 2000) and 17% in Yacolt, WA, vs 5.6% nationally (ACS 2020–24, small samples). The Old Apostolic community of Clark County, WA exceeded 5,000 in 2012 and has since built large new churches in Heisson (1,030 seats, 2014 plan) and Winlock (38,000 sq ft, 2021).</p>
+<p><span class="m">*</span> <b>Old Believers:</b> no statistics exist; a 2022 qualitative study of the Russian Orthodox Old-Rite Church (A. Makarentseva, RANEPA) reports a community norm of about 4 children and no contraception among observant members. The wider Old Believer population is likely lower.</p>
+<p><span class="m">†</span> <b>Rough estimates</b> compiled by @InfoAtJames (X, 2026) from community reports, age structure and censuses; not official statistics. Traditional Catholics = Europe, midpoint of a 100–300k range. Neocatechumenal Way = city of Rome only (≈20k members in 2009 reporting; 477 communities in 2018); 3.5–4.2 is the average number of children in the movement’s missionary families (4.2 in 1986, 3.25 in 2022), not a measured TFR, and ordinary members likely have fewer.</p>
+<p><b>Other TFR sources:</b> Israel CBS / IDI (Haredi, all origins); Stone et al., <i>Demographic Research</i> 2025 (Amish); Bolivian Mennonite studies; Yle (Laestadians); Hutterite demography studies; Wenger Mennonite directory study (married women, 1996); Statistics Netherlands (CBS) 2026 (Dutch Reformed); German census 2022 (Russian-German free churches).</p>
+  </section>
+</div>
+
+<script>
+  /* ---- DATA ------------------------------------------------------------
+     TRADITIONS: one color each, in this order (max 8, colors 1–8).
+     members: the communities in that tradition; their people are summed into the slice.
+     parts: rows shown under a community that are already counted in its number.
+     mark: footnote symbol after the TFR value. range: TFR span shown on the tradition row. */
+  const TRADITIONS = [
+    { id: "jewish", name: "Jewish", desc: "Haredi (ultra-Orthodox)", range: "6.1–6.5", members: [
+      { id: "haredi", name: "Haredi Jews · Ashkenazi", region: "Israel, US, UK & Canada", note: "Ashkenazi only · estimate", noteMark: "‡", people: 1940000, tfr: "6.1–6.5", src: "Israel, 2022–24" },
+    ]},
+    { id: "anabaptist", name: "Anabaptist", desc: "Plain churches", range: "3–8", members: [
+      { id: "menno", name: "Mennonites", region: "Latin America, North America & Germany", range: "3–8", kids: [
+        { id: "mennonites", name: "Latin American Mennonites", region: "Old Colony & related · 4 countries", people: 311440, tfr: "≈6", src: "Old Colony, Bolivia" },
+        { id: "menno-de", name: "Russian-German Mennonites", region: "Germany · Mennonite Brethren & church Mennonites", people: 120000, tfr: "≈3–3.5", mark: "◊", src: "2022 census, towns" },
+        { id: "consmenn", name: "Conservative Mennonites", region: "US · Eastern PA, Nationwide, Pilgrim, BMA & others", people: 57722, tfr: "≈3.5–4.5", mark: "#", src: "indirect, 2020 census",
+          parts: [ { name: "Eastern Pennsylvania Mennonites", region: "part of Conservative Mennonites", people: 11193, tfr: "≈4–5", mark: "#", src: "40% unbaptized" } ] },
+        { id: "oom", name: "Old Order Mennonites", region: "US & Canada · horse-and-buggy", people: 44055, tfr: "≈6–8", src: "8.3 in 1996" },
+        { id: "beachy", name: "Beachy & Amish Mennonites", region: "US", people: 32107, tfr: "≈3.5–4.5", mark: "#", src: "no direct data" },
+        { id: "holdeman", name: "Holdeman Mennonites", region: "Church of God in Christ, Mennonite · US", people: 25897, tfr: "≈4", mark: "#", src: "38% unbaptized" },
+        { id: "weaverland", name: "Weaverland Mennonites", region: "Old Order, car-driving · US", people: 18573, tfr: "≈5", mark: "#", src: "50% unbaptized" },
+      ]},
+      { id: "amish", name: "Amish", region: "North America", people: 421200, tfr: "≈6.1", src: "US, 2025 study" },
+      { id: "hutterites", name: "Hutterites", region: "US & Canada", people: 58392, tfr: "3.5–4", src: "early 2010s" },
+      { id: "oldbrethren", name: "Old German Baptist Brethren", region: "incl. Dunkard, Old & River Brethren · US", people: 14880, tfr: "≈3.5–4", mark: "#", src: "45% unbaptized" },
+      { id: "bruderhof", name: "Bruderhof", region: "Worldwide", people: 3000, tfr: "3+", mark: "†", src: "communal settlements" },
+    ]},
+    { id: "orthodox", name: "Eastern Orthodox", desc: "Old Rite", range: "≈4", members: [
+      { id: "oldbelievers", name: "Old Believers", region: "Russia", people: 400000, tfr: "≈4", mark: "*", src: "community norm, 2022" },
+    ]},
+    { id: "evangelical", name: "Evangelical", desc: "Baptist, Pentecostal & Brethren", range: "3–4+", members: [
+      { id: "pente", name: "Pentecostals", region: "US, Ukraine, Russia & Belarus", range: "3.4–4", kids: [
+        { id: "pentecostals-us", name: "Slavic Pentecostals", region: "US · ex-Soviet refugees & their children", people: 500000, tfr: "≈3.5–4", mark: "§", src: "census child ratio" },
+        { id: "pentecostals", name: "Ukrainian Pentecostals", region: "Ukraine", people: 150000, tfr: "≈3.5", mark: "§", src: "author’s estimate",
+          parts: [ { name: "“Ukrainian Amish”", region: "Western Ukraine · part of Ukrainian Pentecostals", people: 4500, tfr: "8+", mark: "†", src: "village reports" } ] },
+        { id: "pentecostals-ru", name: "Russian Pentecostals", region: "Russia · unregistered brotherhood", people: 90000, tfr: "≈3.5", mark: "§", src: "by analogy" },
+        { id: "pentecostals-by", name: "Belarusian Pentecostals", region: "Belarus · registered & unregistered", people: 78000, tfr: "≈3.4", src: "weighted average" },
+      ]},
+      { id: "bapt", name: "Baptists", region: "Germany & former USSR", range: "3–4+", kids: [
+        { id: "baptists-de", name: "Russian-German Baptists", region: "Germany · Evangelical Christians-Baptists", people: 180000, tfr: "≈3–3.5", mark: "◊", src: "2022 census, towns" },
+        { id: "baptists", name: "Dissident Baptists", region: "Former USSR · ICC ECB", people: 155000, tfr: "4+", mark: "†", src: "39% under 18" },
+      ]},
+      { id: "brethren", name: "Plymouth Brethren", region: "PBCC · worldwide", people: 55000, tfr: "3.5–4", mark: "†", src: "NZ census, age structure" },
+    ]},
+    { id: "reformed", name: "Reformed (Calvinist)", desc: "Orthodox Reformed", range: "≈3", members: [
+      { id: "dutchreformed", name: "Dutch orthodox Reformed", region: "Netherlands · Bible Belt", people: 230000, tfr: "≈3", mark: "‖", src: "indirect, CBS 2024" },
+    ]},
+    { id: "catholic", name: "Catholic", desc: "Traditionalist & lay movements", range: "3.5–6+", members: [
+      { id: "catholics", name: "Traditional Catholics", region: "SSPX & Latin Mass · Europe", people: 200000, tfr: "≈4", mark: "†", src: "TLM surveys" },
+      { id: "ncw", name: "Neocatechumenal Way", region: "Rome, Italy", people: 20000, tfr: "3.5–4.2", mark: "†", src: "missionary families" },
+      { id: "lafamille", name: "La Famille", region: "Paris, France · Jansenist origin", people: 4000, tfr: "6+", mark: "†", src: "endogamous community" },
+    ]},
+    { id: "lutheran", name: "Lutheran", desc: "Pietist revival", range: "4–6", members: [
+      { id: "laestadians", name: "Conservative Laestadians", region: "Finland", people: 120000, tfr: "≈5", src: "recent reports" },
+      { id: "laestadians-us", name: "Laestadians", region: "US & Canada · Old Apostolic, LLC & First Apostolic", people: 30000, tfr: "4–6", mark: "°", src: "census child share" },
+    ]},
+    { id: "lds", name: "Latter Day Saint", desc: "Fundamentalist", range: "5+", members: [
+      { id: "mormonfund", name: "Mormon fundamentalists", region: "AUB, Centennial Park & Kingstons · US", people: 12000, tfr: "5+", mark: "¶", src: "census age data" },
+    ]},
+  ];
+
+  /* ---- STATE ----------------------------------------------------------- */
+  const off = new Set();
+  let collapsed = {};
+  try { collapsed = JSON.parse(localStorage.getItem("hfc-collapsed-v2") || "{}") || {}; } catch (e) { collapsed = {}; }
+  const saveCollapsed = () => { try { localStorage.setItem("hfc-collapsed-v2", JSON.stringify(collapsed)); } catch (e) {} };
+
+  const color = n => `var(--c${n})`;
+  const fmt = v => v.toLocaleString("en-US");
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const chev = `<svg class="chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const plural = (n, w) => n === 1 ? `1 ${w}` : `${n} ${w === "community" ? "communities" : w + "s"}`;
+
+  /* ---- ROWS (built once, values updated in place) ---------------------- */
+  const rowsEl = document.getElementById("rows");
+  function cells(d, key, nameHtml, tfrHtml) {
+    const where = esc(d.region || "") + (d.note ? `<br><span class="note">${esc(d.note)}${d.noteMark ? `<sup>${esc(d.noteMark)}</sup>` : ""}</span>` : "");
+    const tfr = tfrHtml !== undefined ? tfrHtml
+      : d.tfr ? `<div class="v">${esc(d.tfr)}${d.mark ? `<sup>${esc(d.mark)}</sup>` : ""}</div><div class="s">${esc(d.src)}</div>` : "";
+    return `<div>${nameHtml}<div class="where" data-where="${key}">${where}</div></div>
+      <div class="val" data-val="${key}"></div><div class="pct" data-pct="${key}"></div><div class="tfr">${tfr}</div>`;
+  }
+  function toggle(key, label, n, small) {
+    return `<label class="tog" title="Include or leave out of the total"><input type="checkbox" id="tog-${key}" data-tog="${key}" checked aria-label="Include ${esc(label)} in the total"><span class="dot${small ? " sm" : ""}" style="--c:${color(n)}"></span></label>`;
+  }
+
+  /* A member with kids is a family (e.g. Mennonites): its number is the sum of its kids,
+     it folds like a tradition, and its dot switches all kids at once. */
+  const leaves = t => t.members.flatMap(m => m.kids || [m]);
+  const expandBtn = (id, name, open) => `<button class="expand name" type="button" data-expand="${id}" aria-expanded="${open}" aria-controls="kids-${id}">${chev}<span>${esc(name)}</span></button>`;
+  const rangeCell = r => `<div class="v range">${esc(r)}</div><div class="s">range</div>`;
+  function leafRows(m, t, n, kid) {
+    const k = kid ? " kid" : "";
+    let h = `<div class="row sub${k}" data-row="${t.id}" data-member="${m.id}">${toggle(m.id, m.name, n, true)}${cells(m, m.id, `<div class="name">${esc(m.name)}</div>`)}</div>`;
+    (m.parts || []).forEach((p, j) => {
+      h += `<div class="row sub part${k}" data-row="${t.id}" data-part="${m.id}"><div class="tick" style="--c:${color(n)}"></div>${cells(p, m.id + "-p" + j, `<div class="name">${esc(p.name)}</div>`)}</div>`;
+    });
+    return h;
+  }
+
+  let html = "";
+  TRADITIONS.forEach((t, i) => {
+    const n = i + 1;
+    const open = !collapsed[t.id];
+    html += `<div class="row group" data-row="${t.id}">${toggle(t.id, t.name, n)}${cells({ region: t.desc }, t.id, expandBtn(t.id, t.name, open), rangeCell(t.range))}</div>`;
+    html += `<div class="kids" id="kids-${t.id}"${open ? "" : " hidden"}>`;
+    t.members.forEach(m => {
+      if (!m.kids) { html += leafRows(m, t, n, false); return; }
+      const fOpen = !collapsed[m.id];
+      html += `<div class="row sub fam" data-row="${t.id}" data-member="${m.id}">${toggle(m.id, m.name, n, true)}${cells({ region: m.region }, m.id, expandBtn(m.id, m.name, fOpen), rangeCell(m.range))}</div>`;
+      html += `<div class="kids" id="kids-${m.id}"${fOpen ? "" : " hidden"}>`;
+      m.kids.forEach(k => { html += leafRows(k, t, n, true); });
+      html += `</div>`;
+    });
+    html += `</div>`;
+  });
+  rowsEl.innerHTML = html;
+
+  /* ---- PIE ------------------------------------------------------------- */
+  const svg = document.getElementById("pie-svg");
+  const tip = document.getElementById("tip");
+  const pieBox = document.getElementById("pie");
+  const cx = 270, cy = 270, R = 254, r0 = 128;
+  const pt = (rad, ang) => [cx + rad * Math.cos(ang), cy + rad * Math.sin(ang)];
+  let slices = [], total = 0;
+
+  function arcPath(a1, a2) {
+    const large = a2 - a1 > Math.PI ? 1 : 0;
+    const [x1, y1] = pt(R, a1), [x2, y2] = pt(R, a2), [x3, y3] = pt(r0, a2), [x4, y4] = pt(r0, a1);
+    return `M${x1},${y1} A${R},${R} 0 ${large} 1 ${x2},${y2} L${x3},${y3} A${r0},${r0} 0 ${large} 0 ${x4},${y4} Z`;
+  }
+
+  function update() {
+    slices = [];
+    let count = 0;
+    TRADITIONS.forEach((t, i) => {
+      const all = leaves(t), on = all.filter(m => !off.has(m.id));
+      const value = on.reduce((s, m) => s + m.people, 0);
+      count += on.length;
+      if (value > 0) slices.push({ key: t.id, name: t.name, value, n: i + 1, members: on.length, of: all.length, range: t.range });
+    });
+    total = slices.reduce((s, d) => s + d.value, 0);
+
+    // donut
+    let out = `<circle cx="${cx}" cy="${cy}" r="${(R + r0) / 2}" stroke-width="${R - r0}" style="fill:none;stroke:var(--rule)"/>`;
+    let a = -Math.PI / 2;
+    slices.forEach(s => {
+      const sweep = s.value / total * Math.PI * 2;
+      const d = sweep >= Math.PI * 2 - 1e-6 ? `${arcPath(a, a + Math.PI)} ${arcPath(a + Math.PI, a + Math.PI * 2 - 1e-4)}` : arcPath(a, a + sweep);
+      out += `<path class="slice" data-key="${s.key}" style="fill:${color(s.n)}" d="${d}"/>`;
+      const p = s.value / total * 100;
+      if (p >= 4.5) {
+        const [lx, ly] = pt((R + r0) / 2, a + sweep / 2);
+        out += `<text class="slice-label" x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="central" font-size="${p > 30 ? 28 : p > 7 ? 21 : 18}">${p.toFixed(1)}%</text>`;
+      }
+      a += sweep;
+    });
+    svg.innerHTML = out;
+
+    // center
+    document.getElementById("total").textContent = total ? "≈" + (total >= 1e6 ? (total / 1e6).toFixed(2) + "M" : Math.round(total / 1e3) + "K") : "0";
+    document.getElementById("count").textContent = `${plural(count, "community")} · ${plural(slices.length, "tradition")}`;
+
+    // table values
+    const pct = v => total ? (v / total * 100).toFixed(1) + "%" : "—";
+    const leaf = m => {
+      const isOff = off.has(m.id);
+      setCell(m.id, m.people, isOff ? "—" : pct(m.people));
+      rowsEl.querySelector(`[data-member="${m.id}"]`).classList.toggle("off", isOff);
+      document.getElementById("tog-" + m.id).checked = !isOff;
+      (m.parts || []).forEach((p, j) => {
+        setCell(m.id + "-p" + j, p.people, isOff ? "—" : pct(p.people));
+        rowsEl.querySelectorAll(`[data-part="${m.id}"]`).forEach(r => r.classList.toggle("off", isOff));
+      });
+    };
+    // a tradition row or a family row: sum of included rows, tri-state dot, "x of y included"
+    const groupRow = (id, row, label, kids, word) => {
+      const on = kids.filter(m => !off.has(m.id));
+      const value = on.reduce((s, m) => s + m.people, 0);
+      setCell(id, value, value ? pct(value) : "—");
+      const tog = document.getElementById("tog-" + id);
+      tog.checked = on.length === kids.length;
+      tog.indeterminate = on.length > 0 && on.length < kids.length;
+      row.classList.toggle("off", on.length === 0);
+      rowsEl.querySelector(`[data-where="${id}"]`).textContent = on.length === kids.length
+        ? `${label} · ${plural(kids.length, word)}`
+        : `${label} · ${on.length} of ${kids.length} included`;
+    };
+    TRADITIONS.forEach(t => {
+      groupRow(t.id, rowsEl.querySelector(`.row.group[data-row="${t.id}"]`), t.desc, leaves(t), "community");
+      t.members.forEach(m => {
+        if (!m.kids) return leaf(m);
+        groupRow(m.id, rowsEl.querySelector(`[data-member="${m.id}"]`), m.region, m.kids, "group");
+        m.kids.forEach(leaf);
+      });
+    });
+    document.getElementById("reset").hidden = off.size === 0;
+  }
+  function setCell(key, value, share) {
+    const v = rowsEl.querySelector(`[data-val="${key}"]`), p = rowsEl.querySelector(`[data-pct="${key}"]`);
+    if (v) v.textContent = fmt(value);
+    if (p) p.textContent = share;
+  }
+
+  /* ---- HIGHLIGHT + TOOLTIP -------------------------------------------- */
+  function highlight(key) {
+    svg.querySelectorAll(".slice").forEach(el => el.classList.toggle("dim", !!key && el.dataset.key !== key));
+    rowsEl.querySelectorAll(".row.group").forEach(r => r.classList.toggle("hl", !!key && r.dataset.row === key));
+  }
+  function showTip(key, evt) {
+    const s = slices.find(x => x.key === key);
+    if (!s) return;
+    const share = (s.value / total * 100).toFixed(1) + "%";
+    const comm = s.members === s.of ? String(s.of) : `${s.members} of ${s.of}`;
+    tip.innerHTML = `<div class="t"><i style="background:${color(s.n)}"></i>${esc(s.name)}</div><dl>
+      <dt>People</dt><dd>${fmt(s.value)}</dd><dt>Share</dt><dd>${share}</dd>
+      <dt>Communities</dt><dd>${comm}</dd><dt>TFR range</dt><dd>${esc(s.range)}</dd></dl>`;
+    tip.hidden = false;
+    const box = pieBox.getBoundingClientRect();
+    let x = evt.clientX - box.left + 14, y = evt.clientY - box.top + 14;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    if (x + w > box.width) x = evt.clientX - box.left - w - 14;
+    if (y + h > box.height) y = evt.clientY - box.top - h - 14;
+    tip.style.left = Math.max(0, x) + "px";
+    tip.style.top = Math.max(0, y) + "px";
+  }
+  svg.addEventListener("pointermove", e => {
+    const el = e.target.closest(".slice");
+    if (!el) { tip.hidden = true; highlight(null); return; }
+    highlight(el.dataset.key);
+    showTip(el.dataset.key, e);
+  });
+  svg.addEventListener("pointerleave", () => { tip.hidden = true; highlight(null); });
+  svg.addEventListener("click", e => {
+    const el = e.target.closest(".slice");
+    if (el) { highlight(el.dataset.key); showTip(el.dataset.key, e); }
+  });
+  rowsEl.addEventListener("pointerover", e => {
+    const r = e.target.closest(".row");
+    highlight(r ? r.dataset.row : null);
+  });
+  rowsEl.addEventListener("pointerleave", () => highlight(null));
+
+  /* ---- CONTROLS -------------------------------------------------------- */
+  rowsEl.addEventListener("change", e => {
+    const key = e.target.dataset.tog;
+    if (!key) return;
+    const t = TRADITIONS.find(x => x.id === key);
+    const fam = TRADITIONS.flatMap(x => x.members).find(m => m.id === key && m.kids);
+    const group = t ? leaves(t) : fam ? fam.kids : null;
+    if (group) {
+      const allOn = group.every(m => !off.has(m.id));
+      group.forEach(m => allOn ? off.add(m.id) : off.delete(m.id));
+    } else if (e.target.checked) off.delete(key); else off.add(key);
+    update();
+  });
+  function setOpen(key, open) {
+    const kids = document.getElementById("kids-" + key);
+    kids.hidden = !open;
+    rowsEl.querySelector(`[data-expand="${key}"]`).setAttribute("aria-expanded", String(open));
+    collapsed[key] = !open;
+  }
+  const foldAll = document.getElementById("fold-all");
+  const syncFoldAll = () => { foldAll.textContent = TRADITIONS.every(t => collapsed[t.id]) ? "Expand all" : "Collapse all"; };
+  rowsEl.addEventListener("click", e => {
+    const b = e.target.closest("[data-expand]");
+    if (!b) return;
+    setOpen(b.dataset.expand, document.getElementById("kids-" + b.dataset.expand).hidden);
+    saveCollapsed(); syncFoldAll();
+  });
+  foldAll.addEventListener("click", () => {
+    const open = TRADITIONS.every(t => collapsed[t.id]);
+    TRADITIONS.forEach(t => setOpen(t.id, open));
+    saveCollapsed(); syncFoldAll();
+  });
+  document.getElementById("reset").addEventListener("click", () => { off.clear(); update(); });
+
+  syncFoldAll();
+  update();
+</script>
+</body>
+</html>
