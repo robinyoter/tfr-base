@@ -154,8 +154,11 @@ async function regionShare(iso,sub,r,parentCode){
   const raw=await loadRaw('pop:'+url,url);if(!raw||!raw.epochs)return null;
   const ep=raw.epochs[Math.min(sub.epoch??0,raw.epochs.length-1)],u=ep?.units?.[r.n]||ep?.units?.[r.code];
   if(!u||!u.sh)return null;
+  /* some files give shares of the whole country, others of the parent unit: detect by their sum */
+  const tot=d3.sum(Object.values(ep.units),v=>{const ys=Object.keys(v.sh||{});return ys.length?+v.sh[ys[ys.length-1]]:0});
   const pts=Object.entries(u.sh).map(([y,v])=>[+y,+v]).sort((a,b)=>a[0]-b[0]);
-  return y=>{if(y<=pts[0][0])return pts[0][1];for(let i=0;i<pts.length-1;i++)if(y<=pts[i+1][0]){const t=(y-pts[i][0])/(pts[i+1][0]-pts[i][0]);return pts[i][1]+(pts[i+1][1]-pts[i][1])*t}return pts[pts.length-1][1]};
+  const f=y=>{if(y<=pts[0][0])return pts[0][1];for(let i=0;i<pts.length-1;i++)if(y<=pts[i+1][0]){const t=(y-pts[i][0])/(pts[i+1][0]-pts[i][0]);return pts[i][1]+(pts[i+1][1]-pts[i][1])*t}return pts[pts.length-1][1]};
+  f.national=parentCode&&tot<0.6;return f;
 }
 function scenarioFn(base,latestY){
   /* base(y): default path. Custom: linear from the latest value to the target, then flat */
@@ -185,7 +188,7 @@ async function buildEntity(){
   const sh=parent?await regionShare(iso,sub,reg,S.region):await regionShare(iso,sub,reg,null);
   let shParent=null;if(parent)shParent=await regionShare(iso,SUB,parent,null);
   if(!sh||(parent&&!shParent)){E.noPop=true;return E;}
-  const share=y=>sh(y)*(parent?shParent(y):1);
+  const share=y=>sh(y)*(parent&&!sh.national?shParent(y):1);
   E.share=share;
   /* age structure: country pyramid, each cohort scaled by the region's fertility ratio at its birth */
   const reweight=(arr,y,step)=>{const out=arr.map((v,i)=>{const a=i*step+(step-1)/2;return a<50?v*ratio(y-a):v});const k=d3.sum(arr)/d3.sum(out);return out.map(v=>v*k*share(y))};
