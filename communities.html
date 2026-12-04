@@ -129,7 +129,7 @@
     <nav class="nav" aria-label="Sections"><a href="atlas.html">TFR Atlas</a><a href="index.html">Pyramid</a><a href="map.html">World map</a><a href="communities.html" aria-current="page">Communities</a></nav>
     <h1>High-fertility white religious communities</h1>
     <p>Population and estimated fertility of faith groups of predominantly European descent whose <b>total fertility rate (TFR) is 3.0 or higher</b>, well above the replacement level of 2.1. Colors show the religious tradition.</p>
-    <p class="hfc-meta"><span class="badge custom">TFR ≥ 3.0</span>All TFR values are approximate estimates</p>
+    <p class="hfc-meta"><span class="badge custom">TFR ≥ 3.0</span>All TFR values are approximate estimates · click a community to project its population</p>
   </header>
 
   <section class="card hfc" aria-label="Communities by religious tradition">
@@ -226,6 +226,8 @@
       { id: "mormonfund", name: "Mormon fundamentalists", region: "AUB, Centennial Park & Kingstons · US", people: 12000, tfr: "5+", mark: "¶", src: "census age data" },
     ]},
   ];
+
+  window.HFC_TRADITIONS = TRADITIONS;
 
   /* ---- STATE ----------------------------------------------------------- */
   const off = new Set();
@@ -446,5 +448,7 @@
   syncFoldAll();
   update();
 </script>
+<script src="model.js"></script>
+<script src="communities-proj.js"></script>
 </body>
 </html>
