@@ -718,6 +718,7 @@ function renderSide(){
   side.innerHTML = `
     <div class="side-top"><button type="button" class="linkbtn" id="back">${T.back}</button><span class="badge" id="scBadge"></span></div>
     <h2>${esc(c.nm)}</h2>
+    <div class="field" style="margin:2px 0 10px"><label class="lbl" for="pick2">${T.pick}</label><select id="pick2">${CS.slice().sort((a, b) => a.nm.localeCompare(b.nm, LANG)).map(o => `<option value="${o.iso3}"${o.iso3 === iso ? ' selected' : ''}>${esc(o.nm)}${HIDE.has(o.iso3) ? ' ·' : ''}</option>`).join('')}</select></div>
     <button type="button" class="btn" id="hideBtn" style="margin:2px 0 8px">${T.hide}</button>
     <div class="stats2" id="sideStats"></div>
     <div class="field"><span class="lbl">${T.quick}</span><div class="chips">${chipsHtml('data-preset')}</div></div>
@@ -736,6 +737,7 @@ function renderSide(){
   delete CH.cvCountry;
   $('back').addEventListener('click', () => select(null));
   $('hideBtn').addEventListener('click', () => setHidden([iso], true));
+  $('pick2').addEventListener('change', (e) => { const k = e.target.value; if (!k || k === iso) return; if (HIDE.has(k)) setHidden([k], false); openCountry(k); });
   side.querySelectorAll('[data-preset]').forEach(b => b.addEventListener('click', () => { applyPreset(iso, b.dataset.preset); changedCountry(iso); }));
   for (const k of KEYS) {
     $('s-' + k).addEventListener('input', (e) => { const o = OV[iso] || (OV[iso] = {years: 20}); o[k] = +e.target.value; changedCountry(iso); });
