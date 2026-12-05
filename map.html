@@ -88,7 +88,7 @@ const T = {
     noneChanged: 'Пока у всех стран прогноз ООН.',
     presets: {un: 'Прогноз ООН', rep: 'Замещение 2,1', kor: 'Как в Корее 0,75', boom: 'Беби-бум 3,0', nomig: 'Без миграции'},
     quick: 'Быстрые сценарии',
-    hide: 'Убрать с карты', hiddenTitle: (n) => `Убрано с карты: ${n}`, showAll: 'Вернуть все', hideHint: 'Правый клик по кругу тоже убирает страну. Нажмите на название, чтобы вернуть.',
+    hide: 'Убрать с карты', hideAll: 'Убрать все', backPick: 'Вернуть страну', hiddenTitle: (n) => `Убрано с карты: ${n}`, showAll: 'Вернуть все', hideHint: 'Правый клик по кругу тоже убирает страну. Страна из списка «Выбрать страну» возвращается на карту.',
     tfr: 'Рождаемость', tfrUnit: 'детей на женщину', e0m: 'Жизнь мужчин', e0f: 'Жизнь женщин', mig: 'Чистая миграция',
     years: 'Переход к новым значениям', yearsNote: 'изменённые показатели плавно меняются за это время, остальные идут по прогнозу ООН',
     unNote: (a, b) => `прогноз ООН: ${a} сейчас → ${b} к 2100`,
@@ -137,7 +137,7 @@ const T = {
     noneChanged: 'All countries follow the UN projection.',
     presets: {un: 'UN projection', rep: 'Replacement 2.1', kor: 'Korea-level 0.75', boom: 'Baby boom 3.0', nomig: 'No migration'},
     quick: 'Quick scenarios',
-    hide: 'Remove from map', hiddenTitle: (n) => `Removed from the map: ${n}`, showAll: 'Show all', hideHint: 'Right-click a circle to remove it too. Click a name to bring it back.',
+    hide: 'Remove from map', hideAll: 'Hide all', backPick: 'Bring back a country', hiddenTitle: (n) => `Removed from the map: ${n}`, showAll: 'Show all', hideHint: 'Right-click a circle to remove it. Choosing a country in “Choose a country” brings it back.',
     tfr: 'Fertility', tfrUnit: 'children per woman', e0m: 'Male life expectancy', e0f: 'Female life expectancy', mig: 'Net migration',
     years: 'Transition to new values', yearsNote: 'changed rates move gradually over this time; the others follow the UN projection',
     unNote: (a, b) => `UN projection: ${a} now → ${b} by 2100`,
@@ -364,6 +364,9 @@ function bbox(n, lays){
     if (!(L.r[i] > 0)) continue;
     x0 = Math.min(x0, L.x[i] - L.r[i]); x1 = Math.max(x1, L.x[i] + L.r[i]);
     y0 = Math.min(y0, L.y[i] - L.r[i]); y1 = Math.max(y1, L.y[i] + L.r[i]);
+  }
+  if (!isFinite(x0)) for (let i = 0; i < n; i++) {   // everything hidden: frame the anchor points
+    const L = lays[0]; x0 = Math.min(x0, L.x[i]); x1 = Math.max(x1, L.x[i]); y0 = Math.min(y0, L.y[i]); y1 = Math.max(y1, L.y[i]);
   }
   return {x0, y0, x1, y1};
 }
@@ -680,12 +683,16 @@ function renderSide(){
         ${changed.length ? `<div class="chiplist">${changed.map(c => `<button type="button" class="chip" data-open="${c.iso3}">${esc(c.nm)}<span class="x" data-clear="${c.iso3}" title="${esc(T.presets.un)}">×</span></button>`).join('')}</div>
         <div style="margin-top:10px"><button type="button" class="btn" id="resetAll">${T.resetAll}</button></div>` : `<div class="ctl-note">${T.noneChanged}</div>`}
       </div>
-      ${HIDE.size ? `<div class="field"><span class="lbl">${T.hiddenTitle(HIDE.size)}</span>
-        <div class="chiplist">${[...HIDE].map(k => `<button type="button" class="chip" data-unhide="${k}">${esc(CS[IDX[k]].nm)}<span class="x">↺</span></button>`).join('')}</div>
-        <div style="margin-top:10px"><button type="button" class="btn" id="showAll">${T.showAll}</button></div><div class="ctl-note">${T.hideHint}</div></div>` : ''}`;
+      <div class="field"><span class="lbl">${T.hiddenTitle(HIDE.size)}</span>
+        ${HIDE.size > 24 ? `<select id="unhidePick"><option value="">${T.backPick}…</option>${[...HIDE].map(k => CS[IDX[k]]).sort((a, b) => a.nm.localeCompare(b.nm, LANG)).map(c => `<option value="${c.iso3}">${esc(c.nm)}</option>`).join('')}</select>`
+          : HIDE.size ? `<div class="chiplist">${[...HIDE].map(k => `<button type="button" class="chip" data-unhide="${k}">${esc(CS[IDX[k]].nm)}<span class="x">↺</span></button>`).join('')}</div>` : ''}
+        <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">${HIDE.size < N ? `<button type="button" class="btn" id="hideAll">${T.hideAll}</button>` : ''}${HIDE.size ? `<button type="button" class="btn" id="showAll">${T.showAll}</button>` : ''}</div>
+        <div class="ctl-note">${T.hideHint}</div></div>`;
+    if ($('unhidePick')) $('unhidePick').addEventListener('change', (e) => { if (e.target.value) setHidden([e.target.value], false); });
+    if ($('hideAll')) $('hideAll').addEventListener('click', () => setHidden(CS.map(c => c.iso3), true));
     side.querySelectorAll('[data-unhide]').forEach(b => b.addEventListener('click', () => setHidden([b.dataset.unhide], false)));
     if ($('showAll')) $('showAll').addEventListener('click', () => setHidden([...HIDE], false));
-    $('pick').addEventListener('change', (e) => { if (e.target.value) openCountry(e.target.value); });
+    $('pick').addEventListener('change', (e) => { const k = e.target.value; if (!k) return; if (HIDE.has(k)) setHidden([k], false); openCountry(k); });
     side.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
     side.querySelectorAll('[data-all]').forEach(b => b.addEventListener('click', () => {
       CS.forEach(c => applyPreset(c.iso3, b.dataset.all));
