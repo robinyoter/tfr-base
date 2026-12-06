@@ -108,7 +108,7 @@
   function open(id) {
     const m = byId[id]; if (!m || !m.people) return;
     const t0 = +parseTfr(m.tfr).toFixed(2);
-    S = { id, people: m.people, tfr0: t0, tfr1: t0, ty: 2075, ret: RET[id] ?? 80, e0: 80, mab: 30, conv: 0, end: 2125, year: 2125 };
+    S = { id, people: m.people, tfr0: t0, tfr1: t0, ty: 2075, ret: m.ret ?? RET[id] ?? 80, e0: 80, mab: 30, conv: 0, end: 2125, year: 2125 };
     const back = document.createElement('div'); back.className = 'cp-back';
     back.innerHTML = `<div class="cp" role="dialog" aria-modal="true" aria-label="Population projection">
       <button class="cp-x" aria-label="Close">×</button>
@@ -227,7 +227,7 @@
   });
   mark();
   rows.addEventListener('click', e => {
-    if (e.target.closest('input,label.tog,[data-expand]')) return;
+    if (e.target.closest('input,label.tog,[data-expand],[data-edit],.ce-add') || document.body.classList.contains('ce-on')) return;
     const r = e.target.closest('.row[data-member]'); if (!r) return;
     const m = byId[r.dataset.member]; if (m && m.people) open(m.id);
   });
